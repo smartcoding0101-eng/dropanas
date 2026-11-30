@@ -18,7 +18,7 @@ export default defineConfig({
     viewport: { width: 1280, height: 800 },
     ignoreHTTPSErrors: true,
     screenshot: 'on',
-    trace: 'on',
+    trace: 'on-first-retry',
     video: 'on-first-retry',
   },
 });

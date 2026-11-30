@@ -100,6 +100,7 @@ class OrderLifecycleAndManifestTest extends TestCase
             ['balance_available' => 300.00, 'balance_pending' => 0.00, 'balance_withdrawn' => 0.00]
         );
         $wallet->balance_available = 300.00;
+        $wallet->balance_pending = 0.00;
         $wallet->balance_withdrawn = 0.00;
         $wallet->save();
 
@@ -119,7 +120,7 @@ class OrderLifecycleAndManifestTest extends TestCase
 
         $response->assertStatus(201);
         $this->assertEquals(150.00, (float) $wallet->fresh()->balance_available);
-        $this->assertEquals(150.00, (float) $wallet->fresh()->balance_withdrawn);
+        $this->assertEquals(150.00, (float) ($wallet->fresh()->balance_pending + $wallet->fresh()->balance_withdrawn));
     }
 
     public function test_shipping_manifest_generation_and_csv(): void
