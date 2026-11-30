@@ -52,7 +52,8 @@ class PurgeTestDataCommand extends Command
         }
 
         try {
-            DB::statement('SET FOREIGN_KEY_CHECKS = 0');
+            // Compatibilidad agnóstica de motor (MySQL, MariaDB, SQLite, PostgreSQL)
+            Schema::disableForeignKeyConstraints();
 
             // 1. Tablas operativas, transaccionales y de logs a vaciar
             $tablesToTruncate = [
@@ -85,7 +86,7 @@ class PurgeTestDataCommand extends Command
             foreach ($tablesToTruncate as $table) {
                 if (Schema::hasTable($table)) {
                     $count = DB::table($table)->count();
-                    DB::table($table)->truncate();
+                    DB::table($table)->delete();
                     $this->line(" • Tabla '{$table}': vaciada ({$count} registros eliminados).");
                 }
             }
@@ -268,7 +269,7 @@ class PurgeTestDataCommand extends Command
                 ]);
             }
 
-            DB::statement('SET FOREIGN_KEY_CHECKS = 1');
+            Schema::enableForeignKeyConstraints();
 
             // 9. Limpiar cachés de la aplicación
             Artisan::call('optimize:clear');
@@ -287,7 +288,7 @@ class PurgeTestDataCommand extends Command
             return self::SUCCESS;
 
         } catch (\Throwable $e) {
-            DB::statement('SET FOREIGN_KEY_CHECKS = 1');
+            Schema::enableForeignKeyConstraints();
             $this->error('Error durante la purga: ' . $e->getMessage());
             return self::FAILURE;
         }
