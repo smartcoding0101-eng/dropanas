@@ -8,11 +8,22 @@ use App\Models\Category;
 use App\Models\CommissionRule;
 use App\Models\Customer;
 use App\Models\FinancialSetting;
+use App\Models\InventoryAlert;
+use App\Models\InventoryKardex;
 use App\Models\Lead;
+use App\Models\Order;
+use App\Models\OrderItem;
 use App\Models\Product;
+use App\Models\PurchaseOrder;
+use App\Models\PurchaseOrderItem;
+use App\Models\ShippingManifest;
+use App\Models\StockTransfer;
+use App\Models\StoreIntegration;
+use App\Models\StoreWebhookLog;
 use App\Models\Tenant;
 use App\Models\User;
 use App\Models\Wallet;
+use App\Models\WalletTransaction;
 use App\Models\Warehouse;
 use App\Models\WarehouseInventory;
 use Illuminate\Console\Command;
@@ -35,7 +46,7 @@ class PurgeTestDataCommand extends Command
      *
      * @var string
      */
-    protected $description = 'Vacía todos los registros operativos de proveedores, couriers, administradores y dropshippers, conservando estrictamente los 4 usuarios de Bolidrop y reseteando billeteras a Bs. 0.00 con Cero Descuadre.';
+    protected $description = 'Vacía ABSOLUTAMENTE TODOS los productos, almacenes, inventarios, pedidos, rendiciones, kardex y movimientos, conservando ÚNICAMENTE los 4 usuarios de Bolidrop con billeteras en Bs. 0.00.';
 
     /**
      * Execute the console command.
@@ -43,20 +54,20 @@ class PurgeTestDataCommand extends Command
     public function handle(): int
     {
         $this->info('========================================================================');
-        $this->info('INICIANDO VACIADO DE REGISTROS Y PURGA DE USUARIOS - BOLIDROP BOLIVIA');
+        $this->info('VACIADO TOTAL: PRODUCTOS, ALMACENES, PEDIDOS Y REGISTROS - BOLIDROP');
         $this->info('========================================================================');
 
-        if (!$this->option('force') && !$this->confirm('¿Deseas vaciar TODOS los pedidos, rendiciones, kardex y movimientos, conservando SOLO los 4 usuarios de Bolidrop?', false)) {
+        if (!$this->option('force') && !$this->confirm('¿Confirmas vaciar TODOS los productos, almacenes y registros, dejando SOLO los 4 usuarios de Bolidrop?', false)) {
             $this->warn('Operación cancelada por el usuario.');
             return self::SUCCESS;
         }
 
         try {
-            // Compatibilidad agnóstica de motor (MySQL, MariaDB, SQLite, PostgreSQL)
+            // Compatibilidad total (MySQL, MariaDB, SQLite, PostgreSQL)
             Schema::disableForeignKeyConstraints();
 
-            // 1. Tablas operativas, transaccionales y de logs a vaciar
-            $tablesToTruncate = [
+            // 1. Lista exhaustiva de tablas a vaciar por completo
+            $tablesToPurge = [
                 'order_items',
                 'orders',
                 'carrier_cash_settlements',
@@ -64,6 +75,16 @@ class PurgeTestDataCommand extends Command
                 'inventory_movements',
                 'stock_transfers',
                 'inventory_alerts',
+                'warehouse_seller_reserves',
+                'warehouse_inventories',
+                'purchase_order_items',
+                'purchase_orders',
+                'products',
+                'warehouses',
+                'carrier_coverages',
+                'carriers',
+                'categories',
+                'commission_rules',
                 'wallet_transactions',
                 'wallet_topups',
                 'wallet_withdrawals',
@@ -75,15 +96,13 @@ class PurgeTestDataCommand extends Command
                 'store_webhook_logs',
                 'store_integrations',
                 'notification_logs',
-                'purchase_order_items',
-                'purchase_orders',
                 'customers',
                 'leads',
                 'personal_access_tokens',
                 'sessions',
             ];
 
-            foreach ($tablesToTruncate as $table) {
+            foreach ($tablesToPurge as $table) {
                 if (Schema::hasTable($table)) {
                     $count = DB::table($table)->count();
                     DB::table($table)->delete();
@@ -91,29 +110,7 @@ class PurgeTestDataCommand extends Command
                 }
             }
 
-            // 2. Limpiar almacenes de prueba temporales
-            if (Schema::hasTable('warehouses')) {
-                $testWarehouses = Warehouse::whereIn('code', ['PRP-01', 'TEST-01'])->get();
-                foreach ($testWarehouses as $tw) {
-                    if (Schema::hasTable('warehouse_inventories')) {
-                        WarehouseInventory::where('warehouse_id', $tw->id)->delete();
-                    }
-                    $this->line(" • Almacén de prueba '{$tw->name}' ({$tw->code}) eliminado.");
-                    $tw->delete();
-                }
-            }
-
-            // 3. Resetear inventario de almacenes restantes a stock limpio (100 físico, 0 reservado)
-            if (Schema::hasTable('warehouse_inventories')) {
-                WarehouseInventory::query()->update([
-                    'stock_physical'  => 100,
-                    'stock_reserved'  => 0,
-                    'stock_available' => 100,
-                ]);
-                $this->line(' • Inventario en bodegas reseteado a 100 unidades disponibles y 0 reservadas.');
-            }
-
-            // 4. Asegurar Tenant Principal
+            // 2. Asegurar Tenant Principal para los 4 usuarios
             $tenant = Tenant::firstOrCreate(
                 ['domain' => 'bolidrop.bo'],
                 [
@@ -128,7 +125,7 @@ class PurgeTestDataCommand extends Command
                 ]
             );
 
-            // 5. Mantener ESTRICTAMENTE los 4 usuarios oficiales de Bolidrop
+            // 3. Mantener ESTRICTAMENTE los 4 usuarios oficiales de Bolidrop
             $allowedEmails = [
                 'admin@bolidrop.bo',
                 'proveedor@bolidrop.bo',
@@ -136,21 +133,21 @@ class PurgeTestDataCommand extends Command
                 'carrier@bolidrop.bo',
             ];
 
-            // Eliminar cualquier usuario que no sea uno de los 4 de Bolidrop
-            $deletedCount = 0;
+            // Eliminar cualquier otro usuario ajeno
+            $deletedUsers = 0;
             $usersToDelete = User::whereNotIn('email', $allowedEmails)->get();
             foreach ($usersToDelete as $delUser) {
                 if (Schema::hasTable('wallets')) {
                     Wallet::where('user_id', $delUser->id)->delete();
                 }
                 $delUser->delete();
-                $deletedCount++;
+                $deletedUsers++;
             }
-            if ($deletedCount > 0) {
-                $this->line(" • Usuarios ajenos/de prueba eliminados: {$deletedCount}.");
+            if ($deletedUsers > 0) {
+                $this->line(" • Usuarios ajenos eliminados: {$deletedUsers}.");
             }
 
-            // Asegurar que los 4 usuarios existan con sus roles correspondientes
+            // Asegurar los 4 usuarios con credenciales oficiales
             $admin = User::updateOrCreate(
                 ['email' => 'admin@bolidrop.bo'],
                 [
@@ -214,7 +211,7 @@ class PurgeTestDataCommand extends Command
                 ]
             );
 
-            // 6. Resetear billeteras de los 4 usuarios a Bs. 0.00 (Zero Drift)
+            // 4. Resetear las 4 billeteras a Bs. 0.00 exactos (Zero Drift)
             foreach ([$admin, $provider, $dropshipper, $carrier] as $u) {
                 $w = Wallet::firstOrCreate(
                     ['tenant_id' => $tenant->id, 'user_id' => $u->id],
@@ -226,63 +223,21 @@ class PurgeTestDataCommand extends Command
                     'balance_withdrawn' => 0.00,
                 ]);
             }
-            $this->line(' • Las 4 billeteras han sido reseteadas a Bs. 0.00 con Cero Descuadre.');
-
-            // 7. Asegurar Transportadora Base DEX y Coberturas si no existieran
-            if (Schema::hasTable('carriers') && Carrier::count() === 0) {
-                $dex = Carrier::create([
-                    'tenant_id'        => $tenant->id,
-                    'code'             => 'dex_bolivia',
-                    'name'             => 'DEX Bolivia Express',
-                    'contact_name'     => 'Operaciones DEX',
-                    'contact_phone'    => '+591 71000001',
-                    'has_cod_service'  => true,
-                    'integration_mode' => 'manifest_file',
-                    'is_active'        => true,
-                ]);
-                if (Schema::hasTable('carrier_coverages')) {
-                    CarrierCoverage::create([
-                        'tenant_id'          => $tenant->id,
-                        'carrier_id'         => $dex->id,
-                        'department'         => 'Santa Cruz',
-                        'city'               => 'Santa Cruz de la Sierra',
-                        'zone_type'          => 'urban',
-                        'base_shipping_bob'  => 18.00,
-                        'cod_fee_percentage' => 0.00,
-                        'estimated_delivery_days' => 1,
-                    ]);
-                }
-            }
-
-            // 8. Asegurar Bodega Principal si no existiera
-            if (Schema::hasTable('warehouses') && Warehouse::count() === 0) {
-                Warehouse::create([
-                    'tenant_id'     => $tenant->id,
-                    'provider_id'   => $provider->id,
-                    'code'          => 'AL-PR-01',
-                    'name'          => 'Almacen Principal SCZ',
-                    'department'    => 'Santa Cruz',
-                    'city'          => 'Santa Cruz de la Sierra',
-                    'address'       => 'Av. Parque Industrial MZ 01',
-                    'contact_phone' => '61240842',
-                    'is_active'     => true,
-                ]);
-            }
+            $this->line(' • Las 4 billeteras reseteadas a Bs. 0.00.');
 
             Schema::enableForeignKeyConstraints();
 
-            // 9. Limpiar cachés de la aplicación
+            // 5. Limpiar toda la caché
             Artisan::call('optimize:clear');
-            $this->line(' • Caché de configuración, rutas y vistas compiladas purgada.');
+            $this->line(' • Caché purgada por completo.');
 
             $this->info('========================================================================');
-            $this->info('VACIADO Y PURGA COMPLETADOS AL 100%:');
+            $this->info('VACIADO TOTAL FINALIZADO CON ÉXITO:');
+            $this->line(' • Productos restantes: ' . (Schema::hasTable('products') ? Product::count() : 0));
+            $this->line(' • Almacenes restantes: ' . (Schema::hasTable('warehouses') ? Warehouse::count() : 0));
+            $this->line(' • Pedidos restantes: ' . (Schema::hasTable('orders') ? Order::count() : 0));
             $this->line(' • Usuarios en el sistema: EXACTAMENTE ' . User::count() . ' (Solo los 4 de Bolidrop)');
-            $this->line(' • Pedidos en el sistema: 0');
-            $this->line(' • Rendiciones en el sistema: 0');
-            $this->line(' • Movimientos en Kardex: 0');
-            $this->line(' • Transacciones de Billetera: 0');
-            $this->line(' • Saldo de todas las Billeteras: 0.00 BOB');
+            $this->line(' • Saldo de billeteras: Bs. 0.00');
             $this->info('========================================================================');
 
             return self::SUCCESS;
