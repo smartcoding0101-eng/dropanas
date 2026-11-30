@@ -19,14 +19,22 @@ Route::get('/registro', [\App\Http\Controllers\Web\AuthController::class, 'showR
 Route::post('/registro', [\App\Http\Controllers\Web\AuthController::class, 'register'])->middleware('throttle:10,1');
 Route::post('/logout', [\App\Http\Controllers\Web\AuthController::class, 'logout'])->name('logout');
 
-// Servir imágenes públicas de productos (Garantiza visualización en cPanel sin depender de symlink)
-Route::get('/storage/products/{filename}', function (string $filename) {
-    $path = storage_path('app/public/products/' . $filename);
-    if (!file_exists($path)) {
-        abort(404);
+// Servir archivos públicos del storage (Garantiza visualización inmediata en cPanel de productos, vouchers de recarga, comprobantes de retiro, rendiciones y QR)
+Route::get('/storage/{filepath}', function (string $filepath) {
+    // Sanitizar contra path traversal
+    $cleanPath = str_replace(['..', "\0"], '', $filepath);
+    $path = storage_path('app/public/' . $cleanPath);
+
+    if (!file_exists($path) || !is_file($path)) {
+        abort(404, 'Archivo no encontrado');
     }
-    return response()->file($path);
-})->where('filename', '.*');
+
+    $mimeType = mime_content_type($path) ?: 'application/octet-stream';
+    return response()->file($path, [
+        'Content-Type'  => $mimeType,
+        'Cache-Control' => 'public, max-age=86400',
+    ]);
+})->where('filepath', '.*')->name('storage.public.file');
 
 // Descarga de Plantilla Oficial de Carga Masiva (Excel / CSV)
 Route::get('/products/template/download', [\App\Http\Controllers\Api\ProductController::class, 'downloadTemplate'])->name('products.template.download');
