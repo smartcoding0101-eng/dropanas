@@ -171,6 +171,9 @@ Route::middleware(['auth'])->group(function () {
     // Configuración Manual o Sincronización de Tipo de Cambio BCB (Admin)
     Route::post('/panel/admin/exchange-rate', [PanelController::class, 'updateExchangeRate'])->name('admin.exchange-rate.update');
 
+    // Vaciado de Registros Operativos y Purga de Usuarios (Admin Exclusivo)
+    Route::post('/panel/admin/purge-records', [PanelController::class, 'purgeRecordsWeb'])->name('admin.purge-records');
+
     // Liquidaciones Bancarias Bolivia (Admin)
     Route::prefix('settlements')->name('settlements.')->group(function () {
         Route::get('/',                [\App\Http\Controllers\Web\BankSettlementController::class, 'index'])    ->name('index');

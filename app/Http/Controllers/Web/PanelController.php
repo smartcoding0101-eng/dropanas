@@ -499,6 +499,21 @@ class PanelController extends Controller
     }
 
     /**
+     * Vaciado de todos los registros transaccionales y purga de usuarios ajenos a Bolidrop.
+     */
+    public function purgeRecordsWeb(Request $request)
+    {
+        $user = $request->user();
+        if (!$user || !in_array($user->role, ['tenant_admin', 'admin', 'superadmin'], true)) {
+            abort(403, 'Solo el Administrador de Bolidrop puede ejecutar la purga de registros.');
+        }
+
+        \Illuminate\Support\Facades\Artisan::call('system:purge-test-data', ['--force' => true]);
+
+        return redirect()->route('panel.admin')->with('status', '¡Registros vaciados exitosamente! Se conservaron únicamente los 4 usuarios oficiales de Bolidrop y las billeteras están en Bs. 0.00.');
+    }
+
+    /**
      * Exportación filtrada del Kardex de Inventario del Proveedor en CSV con BOM UTF-8 para Excel.
      */
     public function exportProviderKardex(Request $request): \Symfony\Component\HttpFoundation\StreamedResponse

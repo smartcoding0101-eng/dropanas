@@ -11,6 +11,12 @@
         icon="fa-solid fa-chart-pie"
         badge="Tenant Admin • Panel de Control de la Plataforma">
         <x-slot:actions>
+            <form action="{{ route('admin.purge-records') }}" method="POST" onsubmit="return confirm('⚠️ ¿CONFIRMAS VACIAR TODOS LOS REGISTROS DEL SISTEMA?\n\nEsta acción vaciará pedidos, rendiciones, kardex y movimientos, reseteando todas las billeteras a Bs. 0.00 y conservando estrictamente los 4 usuarios oficiales de Bolidrop.');" class="inline">
+                @csrf
+                <button type="submit" class="px-3.5 py-2 rounded-xl bg-red-600/80 hover:bg-red-600 border border-red-400/40 text-xs font-bold text-white shadow-sm transition inline-flex items-center gap-1.5 cursor-pointer" title="Vaciar pedidos, rendiciones, kardex y transacciones manteniendo solo los 4 usuarios de Bolidrop">
+                    <i class="fa-solid fa-trash-can"></i> Vaciar Registros
+                </button>
+            </form>
             <span class="px-3.5 py-2 rounded-xl bg-white/10 border border-white/20 text-xs font-semibold text-white backdrop-blur-sm">
                 <i class="fa-regular fa-calendar mr-1.5 text-emerald-300"></i> Hoy: {{ date('d M, Y') }}
             </span>

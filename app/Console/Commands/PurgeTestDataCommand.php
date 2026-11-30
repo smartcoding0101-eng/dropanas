@@ -2,32 +2,21 @@
 
 namespace App\Console\Commands;
 
-use App\Models\BankSettlementBatch;
 use App\Models\Carrier;
 use App\Models\CarrierCoverage;
 use App\Models\Category;
 use App\Models\CommissionRule;
 use App\Models\Customer;
-use App\Models\InventoryAlert;
-use App\Models\InventoryKardex;
+use App\Models\FinancialSetting;
 use App\Models\Lead;
-use App\Models\NotificationLog;
-use App\Models\Order;
-use App\Models\OrderItem;
 use App\Models\Product;
-use App\Models\PurchaseOrder;
-use App\Models\PurchaseOrderItem;
-use App\Models\ShippingManifest;
-use App\Models\StockTransfer;
-use App\Models\StoreIntegration;
-use App\Models\StoreWebhookLog;
 use App\Models\Tenant;
 use App\Models\User;
 use App\Models\Wallet;
-use App\Models\WalletTransaction;
 use App\Models\Warehouse;
 use App\Models\WarehouseInventory;
 use Illuminate\Console\Command;
+use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Schema;
@@ -46,40 +35,84 @@ class PurgeTestDataCommand extends Command
      *
      * @var string
      */
-    protected $description = 'Limpia todos los registros de prueba (productos, pedidos, inventarios, kardex, transacciones) y conserva únicamente los Usuarios, Billeteras en 0 y Configuración Base para carga manual.';
+    protected $description = 'Vacía todos los registros operativos de proveedores, couriers, administradores y dropshippers, conservando estrictamente los 4 usuarios de Bolidrop y reseteando billeteras a Bs. 0.00 con Cero Descuadre.';
 
     /**
      * Execute the console command.
      */
     public function handle(): int
     {
-        $this->info('Iniciando limpieza de registros de prueba en Bolidrop Bolivia...');
+        $this->info('========================================================================');
+        $this->info('INICIANDO VACIADO DE REGISTROS Y PURGA DE USUARIOS - BOLIDROP BOLIVIA');
+        $this->info('========================================================================');
 
-        DB::transaction(function () {
-            // 1. Limpiar tablas transaccionales, pedidos, inventarios y productos de prueba
-            StoreWebhookLog::withoutGlobalScopes()->delete();
-            StoreIntegration::withoutGlobalScopes()->delete();
-            NotificationLog::withoutGlobalScopes()->delete();
-            PurchaseOrderItem::withoutGlobalScopes()->delete();
-            PurchaseOrder::withoutGlobalScopes()->delete();
-            OrderItem::withoutGlobalScopes()->delete();
-            Order::withoutGlobalScopes()->delete();
-            ShippingManifest::withoutGlobalScopes()->delete();
-            Customer::withoutGlobalScopes()->delete();
-            Lead::withoutGlobalScopes()->delete();
+        if (!$this->option('force') && !$this->confirm('¿Deseas vaciar TODOS los pedidos, rendiciones, kardex y movimientos, conservando SOLO los 4 usuarios de Bolidrop?', false)) {
+            $this->warn('Operación cancelada por el usuario.');
+            return self::SUCCESS;
+        }
 
-            // 2. Limpiar movimientos de Kardex, alertas, transferencias e inventarios de prueba
-            InventoryKardex::withoutGlobalScopes()->delete();
-            InventoryAlert::withoutGlobalScopes()->delete();
-            StockTransfer::withoutGlobalScopes()->delete();
-            WarehouseInventory::withoutGlobalScopes()->delete();
-            \App\Models\Product::withoutGlobalScopes()->delete();
+        try {
+            DB::statement('SET FOREIGN_KEY_CHECKS = 0');
 
-            // 3. Limpiar transacciones de billetera y lotes bancarios de prueba, y reiniciar saldos de billeteras a 0.00
-            WalletTransaction::withoutGlobalScopes()->delete();
-            BankSettlementBatch::withoutGlobalScopes()->delete();
+            // 1. Tablas operativas, transaccionales y de logs a vaciar
+            $tablesToTruncate = [
+                'order_items',
+                'orders',
+                'carrier_cash_settlements',
+                'inventory_kardex',
+                'inventory_movements',
+                'stock_transfers',
+                'inventory_alerts',
+                'wallet_transactions',
+                'wallet_topups',
+                'wallet_withdrawals',
+                'bank_settlement_batches',
+                'shipping_manifests',
+                'delivery_notes',
+                'failed_deliveries',
+                'daily_metrics_snapshots',
+                'store_webhook_logs',
+                'store_integrations',
+                'notification_logs',
+                'purchase_order_items',
+                'purchase_orders',
+                'customers',
+                'leads',
+                'personal_access_tokens',
+                'sessions',
+            ];
 
-            // 4. Asegurar que exista el Tenant Principal y los 5 Usuarios Base activos
+            foreach ($tablesToTruncate as $table) {
+                if (Schema::hasTable($table)) {
+                    $count = DB::table($table)->count();
+                    DB::table($table)->truncate();
+                    $this->line(" • Tabla '{$table}': vaciada ({$count} registros eliminados).");
+                }
+            }
+
+            // 2. Limpiar almacenes de prueba temporales
+            if (Schema::hasTable('warehouses')) {
+                $testWarehouses = Warehouse::whereIn('code', ['PRP-01', 'TEST-01'])->get();
+                foreach ($testWarehouses as $tw) {
+                    if (Schema::hasTable('warehouse_inventories')) {
+                        WarehouseInventory::where('warehouse_id', $tw->id)->delete();
+                    }
+                    $this->line(" • Almacén de prueba '{$tw->name}' ({$tw->code}) eliminado.");
+                    $tw->delete();
+                }
+            }
+
+            // 3. Resetear inventario de almacenes restantes a stock limpio (100 físico, 0 reservado)
+            if (Schema::hasTable('warehouse_inventories')) {
+                WarehouseInventory::query()->update([
+                    'stock_physical'  => 100,
+                    'stock_reserved'  => 0,
+                    'stock_available' => 100,
+                ]);
+                $this->line(' • Inventario en bodegas reseteado a 100 unidades disponibles y 0 reservadas.');
+            }
+
+            // 4. Asegurar Tenant Principal
             $tenant = Tenant::firstOrCreate(
                 ['domain' => 'bolidrop.bo'],
                 [
@@ -94,6 +127,29 @@ class PurgeTestDataCommand extends Command
                 ]
             );
 
+            // 5. Mantener ESTRICTAMENTE los 4 usuarios oficiales de Bolidrop
+            $allowedEmails = [
+                'admin@bolidrop.bo',
+                'proveedor@bolidrop.bo',
+                'dropshipper@bolidrop.bo',
+                'carrier@bolidrop.bo',
+            ];
+
+            // Eliminar cualquier usuario que no sea uno de los 4 de Bolidrop
+            $deletedCount = 0;
+            $usersToDelete = User::whereNotIn('email', $allowedEmails)->get();
+            foreach ($usersToDelete as $delUser) {
+                if (Schema::hasTable('wallets')) {
+                    Wallet::where('user_id', $delUser->id)->delete();
+                }
+                $delUser->delete();
+                $deletedCount++;
+            }
+            if ($deletedCount > 0) {
+                $this->line(" • Usuarios ajenos/de prueba eliminados: {$deletedCount}.");
+            }
+
+            // Asegurar que los 4 usuarios existan con sus roles correspondientes
             $admin = User::updateOrCreate(
                 ['email' => 'admin@bolidrop.bo'],
                 [
@@ -141,7 +197,7 @@ class PurgeTestDataCommand extends Command
                 ]
             );
 
-            User::updateOrCreate(
+            $carrier = User::updateOrCreate(
                 ['email' => 'carrier@bolidrop.bo'],
                 [
                     'tenant_id'             => $tenant->id,
@@ -157,165 +213,83 @@ class PurgeTestDataCommand extends Command
                 ]
             );
 
-            User::updateOrCreate(
-                ['email' => 'fulfillment@bolidrop.bo'],
-                [
-                    'tenant_id'             => $tenant->id,
-                    'name'                  => 'Tienda Online Glow Bolivia',
-                    'password'              => Hash::make('password123'),
-                    'role'                  => 'fulfillment_client',
-                    'phone'                 => '+591 70055555',
-                    'document_id'           => '8901234 CB',
-                    'company_or_store_name' => 'Glow Cosmetics Bolivia',
-                    'city'                  => 'Cochabamba',
-                    'department'            => 'Cochabamba',
-                    'is_active'             => true,
-                ]
-            );
-
-            // Reiniciar todas las billeteras a Bs 0.00 y asegurar que proveedor y dropshipper tengan su billetera lista
-            Wallet::withoutGlobalScopes()->update([
-                'balance_available' => 0.00,
-                'balance_pending'   => 0.00,
-                'balance_withdrawn' => 0.00,
-            ]);
-
-            foreach ([$dropshipper, $provider] as $wUser) {
-                Wallet::updateOrCreate(
-                    ['tenant_id' => $tenant->id, 'user_id' => $wUser->id],
-                    [
-                        'currency'          => 'BOB',
-                        'balance_available' => 0.00,
-                        'balance_pending'   => 0.00,
-                        'balance_withdrawn' => 0.00,
-                    ]
+            // 6. Resetear billeteras de los 4 usuarios a Bs. 0.00 (Zero Drift)
+            foreach ([$admin, $provider, $dropshipper, $carrier] as $u) {
+                $w = Wallet::firstOrCreate(
+                    ['tenant_id' => $tenant->id, 'user_id' => $u->id],
+                    ['currency' => 'BOB', 'balance_available' => 0.00, 'balance_pending' => 0.00, 'balance_withdrawn' => 0.00]
                 );
+                $w->update([
+                    'balance_available' => 0.00,
+                    'balance_pending'   => 0.00,
+                    'balance_withdrawn' => 0.00,
+                ]);
+            }
+            $this->line(' • Las 4 billeteras han sido reseteadas a Bs. 0.00 con Cero Descuadre.');
+
+            // 7. Asegurar Transportadora Base DEX y Coberturas si no existieran
+            if (Schema::hasTable('carriers') && Carrier::count() === 0) {
+                $dex = Carrier::create([
+                    'tenant_id'        => $tenant->id,
+                    'code'             => 'dex_bolivia',
+                    'name'             => 'DEX Bolivia Express',
+                    'contact_name'     => 'Operaciones DEX',
+                    'contact_phone'    => '+591 71000001',
+                    'has_cod_service'  => true,
+                    'integration_mode' => 'manifest_file',
+                    'is_active'        => true,
+                ]);
+                if (Schema::hasTable('carrier_coverages')) {
+                    CarrierCoverage::create([
+                        'tenant_id'          => $tenant->id,
+                        'carrier_id'         => $dex->id,
+                        'department'         => 'Santa Cruz',
+                        'city'               => 'Santa Cruz de la Sierra',
+                        'zone_type'          => 'urban',
+                        'base_shipping_bob'  => 18.00,
+                        'cod_fee_percentage' => 0.00,
+                        'estimated_delivery_days' => 1,
+                    ]);
+                }
             }
 
-            // 5. Asegurar las 3 Bodegas físicas vacías listas para recibir productos manuales
-            Warehouse::updateOrCreate(
-                ['code' => 'WH-SCZ-01'],
-                [
+            // 8. Asegurar Bodega Principal si no existiera
+            if (Schema::hasTable('warehouses') && Warehouse::count() === 0) {
+                Warehouse::create([
                     'tenant_id'     => $tenant->id,
                     'provider_id'   => $provider->id,
-                    'name'          => 'Megabodega Central Parque Industrial',
+                    'code'          => 'AL-PR-01',
+                    'name'          => 'Almacen Principal SCZ',
                     'department'    => 'Santa Cruz',
                     'city'          => 'Santa Cruz de la Sierra',
-                    'address'       => 'Parque Industrial PI-27, Manzana 12',
-                    'contact_phone' => '+591 3 3456789',
+                    'address'       => 'Av. Parque Industrial MZ 01',
+                    'contact_phone' => '61240842',
                     'is_active'     => true,
-                ]
-            );
+                ]);
+            }
 
-            Warehouse::updateOrCreate(
-                ['code' => 'WH-LPZ-01'],
-                [
-                    'tenant_id'     => $tenant->id,
-                    'provider_id'   => $provider->id,
-                    'name'          => 'Bodega Eje Troncal El Alto',
-                    'department'    => 'La Paz',
-                    'city'          => 'El Alto',
-                    'address'       => 'Av. 6 de Marzo, Zona Senkata',
-                    'contact_phone' => '+591 2 2891234',
-                    'is_active'     => true,
-                ]
-            );
+            DB::statement('SET FOREIGN_KEY_CHECKS = 1');
 
-            Warehouse::updateOrCreate(
-                ['code' => 'WH-CBB-01'],
-                [
-                    'tenant_id'     => $tenant->id,
-                    'provider_id'   => $provider->id,
-                    'name'          => 'Bodega Valle Central Cochabamba',
-                    'department'    => 'Cochabamba',
-                    'city'          => 'Cochabamba',
-                    'address'       => 'Av. Blanco Galindo Km 4.5',
-                    'contact_phone' => '+591 4 4567890',
-                    'is_active'     => true,
-                ]
-            );
+            // 9. Limpiar cachés de la aplicación
+            Artisan::call('optimize:clear');
+            $this->line(' • Caché de configuración, rutas y vistas compiladas purgada.');
 
-            // 6. Asegurar Transportadoras y Coberturas base para cuando se creen pedidos manuales
-            $dex = Carrier::updateOrCreate(['code' => 'dex_bolivia'], [
-                'tenant_id'        => $tenant->id,
-                'name'             => 'DEX Bolivia Express',
-                'contact_name'     => 'Operaciones DEX',
-                'contact_phone'    => '+591 71000001',
-                'has_cod_service'  => true,
-                'integration_mode' => 'manifest_file',
-            ]);
+            $this->info('========================================================================');
+            $this->info('VACIADO Y PURGA COMPLETADOS AL 100%:');
+            $this->line(' • Usuarios en el sistema: EXACTAMENTE ' . User::count() . ' (Solo los 4 de Bolidrop)');
+            $this->line(' • Pedidos en el sistema: 0');
+            $this->line(' • Rendiciones en el sistema: 0');
+            $this->line(' • Movimientos en Kardex: 0');
+            $this->line(' • Transacciones de Billetera: 0');
+            $this->line(' • Saldo de todas las Billeteras: 0.00 BOB');
+            $this->info('========================================================================');
 
-            $cartero = Carrier::updateOrCreate(['code' => 'cartero_courier'], [
-                'tenant_id'        => $tenant->id,
-                'name'             => 'Cartero Courier',
-                'contact_name'     => 'Atención Corporativa Cartero',
-                'contact_phone'    => '+591 71000002',
-                'has_cod_service'  => true,
-                'integration_mode' => 'manifest_file',
-            ]);
+            return self::SUCCESS;
 
-            CarrierCoverage::updateOrCreate(
-                ['carrier_id' => $dex->id, 'department' => 'Santa Cruz'],
-                [
-                    'tenant_id'               => $tenant->id,
-                    'city'                    => 'Santa Cruz de la Sierra',
-                    'zone_type'               => 'urban',
-                    'base_shipping_bob'       => 18.00,
-                    'cod_fee_percentage'      => 0.00,
-                    'estimated_delivery_days' => 1,
-                ]
-            );
-
-            CarrierCoverage::updateOrCreate(
-                ['carrier_id' => $dex->id, 'department' => 'La Paz'],
-                [
-                    'tenant_id'               => $tenant->id,
-                    'city'                    => 'La Paz',
-                    'zone_type'               => 'urban',
-                    'base_shipping_bob'       => 25.00,
-                    'cod_fee_percentage'      => 0.00,
-                    'estimated_delivery_days' => 2,
-                ]
-            );
-
-            CarrierCoverage::updateOrCreate(
-                ['carrier_id' => $cartero->id, 'department' => 'Cochabamba'],
-                [
-                    'tenant_id'               => $tenant->id,
-                    'city'                    => 'Cochabamba',
-                    'zone_type'               => 'urban',
-                    'base_shipping_bob'       => 22.00,
-                    'cod_fee_percentage'      => 0.00,
-                    'estimated_delivery_days' => 2,
-                ]
-            );
-
-            // 7. Regla de Comisión Global
-            CommissionRule::updateOrCreate(
-                ['name' => 'Comisión Global Plataforma'],
-                [
-                    'tenant_id'       => $tenant->id,
-                    'priority'        => 100,
-                    'rule_scope'      => 'global',
-                    'commission_type' => 'hybrid',
-                    'percentage_rate' => 0.0500,
-                    'fixed_fee_bob'   => 2.00,
-                    'min_fee_bob'     => 3.50,
-                    'max_fee_bob'     => 50.00,
-                    'is_active'       => true,
-                ]
-            );
-        });
-
-        $this->info('========================================================================');
-        $this->info('LIMPIEZA COMPLETADA CON ÉXITO:');
-        $this->line(' • Usuarios conservados: ' . User::count() . ' usuarios activos');
-        $this->line(' • Productos de prueba eliminados: ' . Product::count() . ' productos (listo para carga manual)');
-        $this->line(' • Pedidos de prueba eliminados: ' . Order::count() . ' pedidos');
-        $this->line(' • Inventarios / Kardex reiniciados: ' . WarehouseInventory::count() . ' registros');
-        $this->line(' • Billeteras en Bs 0.00 y 3 Bodegas listas para carga manual.');
-        $this->info('========================================================================');
-
-        return self::SUCCESS;
+        } catch (\Throwable $e) {
+            DB::statement('SET FOREIGN_KEY_CHECKS = 1');
+            $this->error('Error durante la purga: ' . $e->getMessage());
+            return self::FAILURE;
+        }
     }
 }
