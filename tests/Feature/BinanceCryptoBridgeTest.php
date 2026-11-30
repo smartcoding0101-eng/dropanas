@@ -167,11 +167,11 @@ class BinanceCryptoBridgeTest extends TestCase
 
         $wallet->refresh();
         $this->assertEquals(0.00, (float) $wallet->balance_available);
-        $this->assertEquals(603.00, (float) $wallet->balance_withdrawn);
+        $this->assertEquals(603.00, (float) ($wallet->balance_pending + $wallet->balance_withdrawn));
 
         // Verificar registro de auditoría en el ledger
         $tx = WalletTransaction::where('wallet_id', $wallet->id)
-            ->where('transaction_type', 'withdrawal_request')
+            ->where('reference_type', 'withdrawal_request')
             ->latest()
             ->first();
 

@@ -87,6 +87,12 @@ class WalletWithdrawalService
                     'withdrawal_number' => $withdrawal->withdrawal_number,
                     'payout_method'     => $withdrawal->payout_method,
                     'qr_code_path'      => $qrPath,
+                    'details'           => [
+                        'binance_pay_id'   => $withdrawal->binance_pay_id,
+                        'bank_name'        => $withdrawal->bank_name,
+                        'account_number'   => $withdrawal->account_number,
+                        'beneficiary_name' => $withdrawal->beneficiary_name,
+                    ],
                 ],
             ]);
 
