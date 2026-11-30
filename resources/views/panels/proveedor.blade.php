@@ -170,6 +170,7 @@
          MÓDULO BILLETERA VIRTUAL & MOVIMIENTOS MONETARIOS
     ========================================================= -->
     <div id="billetera" class="space-y-6 scroll-mt-24" x-data="{
+        topupModalOpen: false,
         withdrawModalOpen: false,
         submitting: false,
         form: {
@@ -227,6 +228,11 @@
                     </div>
                 </div>
                 <div class="flex flex-wrap items-center gap-2">
+                    <button type="button" @click="topupModalOpen = true"
+                        class="px-4 py-2 rounded-xl text-xs font-bold bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white shadow-xs flex items-center gap-2 transition cursor-pointer">
+                        <i class="fa-solid fa-qrcode text-amber-200"></i>
+                        <span>Recargar Saldo (QR / Banco)</span>
+                    </button>
                     <button type="button" @click="withdrawModalOpen = true"
                         class="btn-scarlet px-4 py-2 rounded-xl text-xs font-bold shadow-xs flex items-center gap-2 cursor-pointer transition transform hover:-translate-y-0.5">
                         <i class="fa-solid fa-building-columns text-amber-200"></i>
@@ -339,6 +345,336 @@
                             </table>
                         </div>
                     @endif
+                </div>
+            </div>
+        </div>
+
+        <!-- Historial de Solicitudes de Recarga y Retiro ante el Administrador -->
+        <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden" x-data="{ reqTab: 'topups' }">
+            <div class="p-5 border-b border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-slate-50/80">
+                <div class="flex items-center gap-3">
+                    <div class="w-10 h-10 rounded-xl bg-indigo-50 text-indigo-600 border border-indigo-100 flex items-center justify-center font-bold text-lg shrink-0">
+                        <i class="fa-solid fa-list-check"></i>
+                    </div>
+                    <div>
+                        <h4 class="font-bold text-slate-900 text-sm font-heading">Estado de Mis Solicitudes de Fondos</h4>
+                        <p class="text-xs text-slate-500">Monitoreo en tiempo real de aprobación de recargas QR y desembolsos de retiro por el Administrador</p>
+                    </div>
+                </div>
+                <div class="inline-flex items-center bg-slate-200/70 p-1 rounded-xl">
+                    <button type="button" @click="reqTab = 'topups'"
+                        :class="reqTab === 'topups' ? 'bg-white text-emerald-700 shadow-xs font-bold' : 'text-slate-600 hover:text-slate-900 font-semibold'"
+                        class="px-3 py-1.5 rounded-lg text-xs transition flex items-center gap-1.5 cursor-pointer">
+                        <i class="fa-solid fa-qrcode text-emerald-600"></i>
+                        <span>Mis Recargas QR</span>
+                        <span class="px-1.5 py-0.2 rounded-full text-[10px] bg-emerald-100 text-emerald-800 font-bold font-mono">{{ $providerTopups->count() }}</span>
+                    </button>
+                    <button type="button" @click="reqTab = 'withdrawals'"
+                        :class="reqTab === 'withdrawals' ? 'bg-white text-indigo-700 shadow-xs font-bold' : 'text-slate-600 hover:text-slate-900 font-semibold'"
+                        class="px-3 py-1.5 rounded-lg text-xs transition flex items-center gap-1.5 cursor-pointer">
+                        <i class="fa-solid fa-building-columns text-indigo-600"></i>
+                        <span>Mis Retiros Bancarios</span>
+                        <span class="px-1.5 py-0.2 rounded-full text-[10px] bg-indigo-100 text-indigo-800 font-bold font-mono">{{ $providerWithdrawals->count() }}</span>
+                    </button>
+                </div>
+            </div>
+
+            <!-- TAB: RECARGAS -->
+            <div x-show="reqTab === 'topups'" class="p-4 sm:p-5">
+                @if($providerTopups->isEmpty())
+                    <div class="p-6 text-center text-xs text-slate-400 bg-slate-50/50 rounded-xl border border-dashed border-slate-200">
+                        <i class="fa-solid fa-qrcode text-2xl text-slate-300 mb-2 block"></i>
+                        No has solicitado recargas de saldo aún. Usa el botón superior <strong>"Recargar Saldo (QR / Banco)"</strong> para registrar depósitos.
+                    </div>
+                @else
+                    <div class="overflow-x-auto">
+                        <table class="w-full text-left text-xs">
+                            <thead class="bg-slate-50 text-slate-500 uppercase font-semibold border-b border-slate-200">
+                                <tr>
+                                    <th class="py-2.5 px-3">Nro. Solicitud</th>
+                                    <th class="py-2.5 px-3">Fecha</th>
+                                    <th class="py-2.5 px-3 text-right">Monto</th>
+                                    <th class="py-2.5 px-3">Método / Ref</th>
+                                    <th class="py-2.5 px-3">Comprobante</th>
+                                    <th class="py-2.5 px-3 text-center">Estado Administrador</th>
+                                </tr>
+                            </thead>
+                            <tbody class="divide-y divide-slate-100 text-slate-700">
+                                @foreach($providerTopups as $topup)
+                                <tr class="hover:bg-slate-50/80 transition">
+                                    <td class="py-2.5 px-3 font-mono font-bold text-slate-900">{{ $topup->topup_number }}</td>
+                                    <td class="py-2.5 px-3 text-slate-500">{{ $topup->created_at->format('d/m/Y H:i') }}</td>
+                                    <td class="py-2.5 px-3 text-right font-mono font-bold text-emerald-600">Bs. {{ number_format((float)$topup->amount_bob, 2) }}</td>
+                                    <td class="py-2.5 px-3">
+                                        <span class="font-semibold block text-slate-800">{{ $topup->payment_method === 'qr_simple' ? 'QR Simple ACH' : 'Transferencia Bancaria' }}</span>
+                                        <span class="text-[10px] text-slate-400 font-mono">Ref: {{ $topup->bank_reference ?? 'S/R' }}</span>
+                                    </td>
+                                    <td class="py-2.5 px-3">
+                                        @if($topup->receipt_path)
+                                            <a href="{{ asset('storage/' . $topup->receipt_path) }}" target="_blank" class="text-indigo-600 hover:text-indigo-800 font-semibold inline-flex items-center gap-1">
+                                                <i class="fa-solid fa-receipt"></i> Ver Voucher
+                                            </a>
+                                        @else
+                                            <span class="text-slate-400">Sin archivo</span>
+                                        @endif
+                                    </td>
+                                    <td class="py-2.5 px-3 text-center">
+                                        @if($topup->status === 'pending')
+                                            <span class="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-amber-50 text-amber-800 border border-amber-200 inline-flex items-center gap-1">
+                                                <i class="fa-solid fa-clock text-amber-500"></i> Pendiente Aprobación Admin
+                                            </span>
+                                        @elseif($topup->status === 'approved')
+                                            <span class="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-800 border border-emerald-200 inline-flex items-center gap-1">
+                                                <i class="fa-solid fa-circle-check text-emerald-600"></i> Aprobado & Acreditado
+                                            </span>
+                                        @else
+                                            <span class="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-rose-50 text-rose-800 border border-rose-200 inline-flex items-center gap-1">
+                                                <i class="fa-solid fa-circle-xmark text-rose-600"></i> Rechazado
+                                            </span>
+                                        @endif
+                                    </td>
+                                </tr>
+                                @endforeach
+                            </tbody>
+                        </table>
+                    </div>
+                @endif
+            </div>
+
+            <!-- TAB: RETIROS -->
+            <div x-show="reqTab === 'withdrawals'" class="p-4 sm:p-5">
+                @if($providerWithdrawals->isEmpty())
+                    <div class="p-6 text-center text-xs text-slate-400 bg-slate-50/50 rounded-xl border border-dashed border-slate-200">
+                        <i class="fa-solid fa-building-columns text-2xl text-slate-300 mb-2 block"></i>
+                        No tienes solicitudes de retiro activas. Puedes solicitar retiros usando el botón <strong>"Solicitar Retiro a Cuenta Bancaria"</strong>.
+                    </div>
+                @else
+                    <div class="overflow-x-auto">
+                        <table class="w-full text-left text-xs">
+                            <thead class="bg-slate-50 text-slate-500 uppercase font-semibold border-b border-slate-200">
+                                <tr>
+                                    <th class="py-2.5 px-3">Nro. Retiro</th>
+                                    <th class="py-2.5 px-3">Fecha</th>
+                                    <th class="py-2.5 px-3 text-right">Monto</th>
+                                    <th class="py-2.5 px-3">Destino Bancario</th>
+                                    <th class="py-2.5 px-3">Comprobante Pago</th>
+                                    <th class="py-2.5 px-3 text-center">Estado Administrador</th>
+                                </tr>
+                            </thead>
+                            <tbody class="divide-y divide-slate-100 text-slate-700">
+                                @foreach($providerWithdrawals as $withd)
+                                <tr class="hover:bg-slate-50/80 transition">
+                                    <td class="py-2.5 px-3 font-mono font-bold text-slate-900">{{ $withd->withdrawal_number }}</td>
+                                    <td class="py-2.5 px-3 text-slate-500">{{ $withd->created_at->format('d/m/Y H:i') }}</td>
+                                    <td class="py-2.5 px-3 text-right font-mono font-bold text-indigo-700">Bs. {{ number_format((float)$withd->amount_bob, 2) }}</td>
+                                    <td class="py-2.5 px-3">
+                                        <span class="font-semibold block text-slate-800">{{ $withd->bank_name ?? 'Cuenta Bancaria' }}</span>
+                                        <span class="text-[10px] text-slate-400 font-mono">Cta: {{ $withd->account_number ?? 'N/D' }} ({{ $withd->beneficiary_name }})</span>
+                                    </td>
+                                    <td class="py-2.5 px-3">
+                                        @if($withd->transfer_receipt_path)
+                                            <a href="{{ asset('storage/' . $withd->transfer_receipt_path) }}" target="_blank" class="text-indigo-600 hover:text-indigo-800 font-semibold inline-flex items-center gap-1">
+                                                <i class="fa-solid fa-receipt"></i> Ver Comprobante
+                                            </a>
+                                            <span class="text-[10px] text-slate-400 block font-mono">Ref: {{ $withd->transfer_reference }}</span>
+                                        @else
+                                            <span class="text-slate-400">Pendiente de desembolso</span>
+                                        @endif
+                                    </td>
+                                    <td class="py-2.5 px-3 text-center">
+                                        @if($withd->status === 'pending')
+                                            <span class="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-amber-50 text-amber-800 border border-amber-200 inline-flex items-center gap-1">
+                                                <i class="fa-solid fa-clock text-amber-500"></i> Por Desembolsar
+                                            </span>
+                                        @elseif($withd->status === 'completed')
+                                            <span class="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-800 border border-emerald-200 inline-flex items-center gap-1">
+                                                <i class="fa-solid fa-circle-check text-emerald-600"></i> Desembolsado & Pagado
+                                            </span>
+                                        @else
+                                            <span class="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-rose-50 text-rose-800 border border-rose-200 inline-flex items-center gap-1">
+                                                <i class="fa-solid fa-circle-xmark text-rose-600"></i> Rechazado (Reembolsado)
+                                            </span>
+                                        @endif
+                                    </td>
+                                </tr>
+                                @endforeach
+                            </tbody>
+                        </table>
+                    </div>
+                @endif
+            </div>
+        </div>
+
+        <!-- Modal para Solicitar Recarga de Saldo Mayorista (QR Simple / Transferencia) -->
+        <div x-show="topupModalOpen" x-cloak
+            class="fixed inset-0 z-50 overflow-y-auto bg-black/75 backdrop-blur-sm flex items-start sm:items-center justify-center p-3 sm:p-5 md:p-6 py-6 sm:py-8"
+            x-transition:enter="transition ease-out duration-200"
+            x-transition:enter-start="opacity-0"
+            x-transition:enter-end="opacity-100"
+            x-transition:leave="transition ease-in duration-150"
+            x-transition:leave-start="opacity-100"
+            x-transition:leave-end="opacity-0">
+
+            <div class="bg-white rounded-3xl max-w-4xl w-full p-5 sm:p-7 shadow-2xl border border-slate-200 space-y-4 my-auto relative"
+                @click.away="topupModalOpen = false">
+
+                <!-- Cabecera del Modal -->
+                <div class="flex items-center justify-between border-b border-slate-100 pb-3.5">
+                    <div class="flex items-center gap-3">
+                        <div class="w-10 h-10 rounded-2xl bg-emerald-50 text-emerald-600 flex items-center justify-center font-bold text-lg shadow-xs">
+                            <i class="fa-solid fa-wallet"></i>
+                        </div>
+                        <div>
+                            <h3 class="font-bold text-slate-900 font-heading text-base leading-tight">Recargar Billetera Mayorista Dropana</h3>
+                            <p class="text-xs text-slate-500">Saldo disponible actual: <strong class="text-emerald-600 font-mono font-bold">Bs {{ number_format((float)($wallet?->balance_available ?? 0), 2) }}</strong></p>
+                        </div>
+                    </div>
+                    <button type="button" @click="topupModalOpen = false" class="w-8 h-8 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-500 hover:text-slate-700 flex items-center justify-center transition cursor-pointer">
+                        <i class="fa-solid fa-xmark text-sm"></i>
+                    </button>
+                </div>
+
+                <!-- Contenido Horizontal en 2 Columnas -->
+                <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
+
+                    <!-- COLUMNA 1: Cuentas Oficiales y Código QR Simple (lg:col-span-5) -->
+                    <div class="lg:col-span-5 bg-slate-50/90 border border-slate-200/90 rounded-2xl p-4 flex flex-col justify-between space-y-3.5 text-xs">
+                        <div>
+                            <div class="font-extrabold text-slate-900 flex items-center justify-between pb-2 border-b border-slate-200/70">
+                                <span class="flex items-center gap-1.5">
+                                    <i class="fa-solid fa-shield-halved text-emerald-600"></i>
+                                    <span>1. Acreditación Oficial</span>
+                                </span>
+                                <span class="px-2 py-0.5 rounded-full text-[9px] font-black bg-emerald-100 text-emerald-800 border border-emerald-200 uppercase tracking-wide">
+                                    QR Simple ACH
+                                </span>
+                            </div>
+
+                            <!-- Tarjeta del Código QR Centrado -->
+                            <div class="bg-white p-3 rounded-2xl border border-slate-200 shadow-xs text-center space-y-1.5 mt-3">
+                                <img src="{{ $financialSettings?->getEffectiveQrImageUrl() }}" alt="QR Oficial Dropana"
+                                    class="w-32 h-32 sm:w-36 sm:h-36 mx-auto rounded-xl border border-slate-100 p-1 bg-white object-contain shadow-xs">
+                                <div class="text-[11px] font-bold text-slate-800">Escanea desde tu app bancaria</div>
+                                <div class="text-[10px] text-slate-500">Banco Unión, BCP, BNB, Bisa, Ganadero o GanaMóvil</div>
+                            </div>
+
+                            <!-- Datos Bancarios & Correo Admin -->
+                            <div class="space-y-1.5 mt-3 text-[11px] text-slate-700">
+                                <div class="flex justify-between items-center py-0.5 border-b border-slate-200/50">
+                                    <span class="text-slate-500">Banco:</span>
+                                    <strong class="text-slate-900">{{ $financialSettings->bank_name ?? 'Banco Nacional de Bolivia / BCP' }}</strong>
+                                </div>
+                                <div class="flex justify-between items-center py-0.5 border-b border-slate-200/50">
+                                    <span class="text-slate-500">Nro. Cuenta:</span>
+                                    <strong class="font-mono text-slate-900">{{ $financialSettings->bank_account_number ?? '1000-482910-BOB' }}</strong>
+                                </div>
+                                <div class="flex justify-between items-center py-0.5 border-b border-slate-200/50">
+                                    <span class="text-slate-500">Titular:</span>
+                                    <strong class="text-slate-900 text-right">{{ $financialSettings->bank_account_name ?? 'Dropana Bolivia S.R.L.' }}</strong>
+                                </div>
+                                <div class="flex justify-between items-center pt-1">
+                                    <span class="text-slate-500">Correo Admin:</span>
+                                    <span class="font-mono font-bold text-indigo-700 bg-indigo-50 px-2 py-0.5 rounded-md border border-indigo-100 text-[10px]">
+                                        {{ $financialSettings?->getEffectiveAdminEmail() ?? 'admin@dropana.bo' }}
+                                    </span>
+                                </div>
+                            </div>
+                        </div>
+
+                        <p class="text-[10px] text-slate-500 pt-2 border-t border-slate-200/80 leading-relaxed">
+                            <i class="fa-solid fa-circle-info text-emerald-600 mr-1"></i>
+                            Paga vía QR o transferencia y registra el comprobante a la derecha para su validación inmediata por el Administrador.
+                        </p>
+                    </div>
+
+                    <!-- COLUMNA 2: Formulario de Recarga & Voucher (lg:col-span-7) -->
+                    <div class="lg:col-span-7 flex flex-col justify-between">
+                        <form action="{{ route('wallet.topup.store') }}" method="POST" enctype="multipart/form-data" class="space-y-3.5 flex flex-col justify-between h-full text-xs"
+                              x-data="{ selectedFileName: '', isPdf: false }">
+                            @csrf
+
+                            <div class="space-y-3">
+                                <div class="font-extrabold text-slate-900 pb-2 border-b border-slate-100 flex items-center justify-between">
+                                    <span class="flex items-center gap-1.5">
+                                        <i class="fa-solid fa-file-invoice text-indigo-600"></i>
+                                        <span>2. Datos del Depósito &amp; Comprobante</span>
+                                    </span>
+                                    <span class="text-[11px] text-slate-400 font-normal">Paso final</span>
+                                </div>
+
+                                <!-- Monto a Recargar -->
+                                <div>
+                                    <label class="block font-bold text-slate-700 mb-1">Monto a Recargar (BOB): *</label>
+                                    <div class="relative">
+                                        <span class="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-500 font-bold font-mono">Bs</span>
+                                        <input type="number" step="0.01" min="1" name="amount" required placeholder="500.00"
+                                            class="w-full bg-slate-50 border border-slate-200 rounded-xl pl-10 pr-4 py-2.5 text-slate-900 font-mono font-bold text-sm focus:outline-none focus:border-emerald-500 focus:bg-white transition">
+                                    </div>
+                                </div>
+
+                                <!-- Método y Referencia en 2 Columnas -->
+                                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                                    <div>
+                                        <label class="block font-bold text-slate-700 mb-1">Método Utilizado: *</label>
+                                        <select name="payment_method" class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 text-slate-800 text-xs font-semibold focus:outline-none focus:border-emerald-500 focus:bg-white transition">
+                                            <option value="qr_simple">Pago QR Simple (Cualquier Banco)</option>
+                                            <option value="bank_transfer">Transferencia Bancaria Nacional</option>
+                                        </select>
+                                    </div>
+
+                                    <div>
+                                        <label class="block font-bold text-slate-700 mb-1">Nro de Referencia Bancaria: *</label>
+                                        <input type="text" name="bank_reference" required placeholder="Ej: OP-984321 o Autorización"
+                                            class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 text-slate-800 text-xs font-mono focus:outline-none focus:border-emerald-500 focus:bg-white transition">
+                                    </div>
+                                </div>
+
+                                <!-- Adjuntar Comprobante (Imagen o PDF) -->
+                                <div>
+                                    <label class="block font-bold text-slate-700 mb-1">Adjuntar Comprobante de Pago (Imagen o PDF): *</label>
+                                    <input type="file" name="receipt" accept="image/jpeg,image/png,image/jpg,image/webp,application/pdf" required
+                                        @change="
+                                            if ($event.target.files.length > 0) {
+                                                selectedFileName = $event.target.files[0].name;
+                                                isPdf = selectedFileName.toLowerCase().endsWith('.pdf');
+                                            } else {
+                                                selectedFileName = '';
+                                            }
+                                        "
+                                        class="w-full p-2 rounded-xl border border-slate-200 bg-white text-xs text-slate-600 file:mr-3 file:py-1 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-bold file:bg-emerald-50 file:text-emerald-700 hover:file:bg-emerald-100 transition">
+                                    
+                                    <!-- Feedback reactivo de archivo adjunto -->
+                                    <template x-if="selectedFileName">
+                                        <div class="mt-1.5 p-2 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-800 text-[11px] font-bold flex items-center justify-between">
+                                            <span class="flex items-center gap-1.5 truncate">
+                                                <i :class="isPdf ? 'fa-solid fa-file-pdf text-red-600' : 'fa-solid fa-file-image text-emerald-600'"></i>
+                                                <span x-text="selectedFileName"></span>
+                                            </span>
+                                            <span class="text-[10px] px-1.5 py-0.5 rounded bg-white text-emerald-700 border border-emerald-300 font-mono" x-text="isPdf ? 'DOCUMENTO PDF' : 'IMAGEN'"></span>
+                                        </div>
+                                    </template>
+                                </div>
+
+                                <div>
+                                    <label class="block font-bold text-slate-700 mb-1">Notas Adicionales (Opcional):</label>
+                                    <input type="text" name="notes" placeholder="Ej: Depósito por reposición o garantía"
+                                        class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-slate-800 text-xs focus:outline-none focus:border-emerald-500 focus:bg-white transition">
+                                </div>
+                            </div>
+
+                            <!-- Botones de Acción -->
+                            <div class="flex items-center justify-end gap-2.5 pt-3 border-t border-slate-100">
+                                <button type="button" @click="topupModalOpen = false" class="px-4 py-2.5 rounded-xl text-xs font-semibold text-slate-600 hover:bg-slate-100 transition cursor-pointer">
+                                    Cancelar
+                                </button>
+                                <button type="submit"
+                                    class="px-5 py-2.5 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white text-xs font-bold shadow-md hover:shadow-lg transition flex items-center gap-2 cursor-pointer">
+                                    <i class="fa-solid fa-paper-plane"></i>
+                                    <span>Enviar Solicitud de Recarga</span>
+                                </button>
+                            </div>
+                        </form>
+                    </div>
                 </div>
             </div>
         </div>

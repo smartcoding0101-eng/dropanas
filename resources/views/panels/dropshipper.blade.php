@@ -612,7 +612,6 @@
                     <form action="{{ route('wallet.topup.store') }}" method="POST" enctype="multipart/form-data" class="space-y-3.5 flex flex-col justify-between h-full text-xs"
                           x-data="{ selectedFileName: '', isPdf: false }">
                         @csrf
-                        <input type="hidden" name="amount" :value="$el.closest('form').querySelector('input[name=amount_bob]')?.value">
 
                         <div class="space-y-3">
                             <div class="font-extrabold text-slate-900 pb-2 border-b border-slate-100 flex items-center justify-between">
@@ -628,7 +627,7 @@
                                 <label class="block font-bold text-slate-700 mb-1">Monto a Recargar (BOB):</label>
                                 <div class="relative">
                                     <span class="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-500 font-bold font-mono">Bs</span>
-                                    <input type="number" step="0.01" min="1" name="amount_bob" required placeholder="500.00"
+                                    <input type="number" step="0.01" min="1" name="amount" required placeholder="500.00"
                                         class="w-full bg-slate-50 border border-slate-200 rounded-xl pl-10 pr-4 py-2.5 text-slate-900 font-mono font-bold text-sm focus:outline-none focus:border-emerald-500 focus:bg-white transition">
                                 </div>
                             </div>

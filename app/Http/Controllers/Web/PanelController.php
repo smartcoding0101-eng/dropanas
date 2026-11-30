@@ -296,6 +296,9 @@ class PanelController extends Controller
         $providerTopups = $provider
             ? WalletTopup::where('user_id', $provider->id)->latest()->limit(10)->get()
             : collect();
+        $providerWithdrawals = $provider
+            ? \App\Models\WalletWithdrawal::where('user_id', $provider->id)->latest()->limit(10)->get()
+            : collect();
 
         $apiToken = ($isAdmin && $authUser) ? $authUser->createToken('admin-supervisor-web-session')->plainTextToken : '';
 
@@ -303,7 +306,7 @@ class PanelController extends Controller
             'provider', 'stats', 'products', 'warehouses', 'allWarehouses',
             'wallet', 'walletTransactions', 'categories', 'salesOrders', 'salesOrdersJson', 'orderStatusCounts',
             'recentKardex', 'stockTransfers', 'inventoryAlerts',
-            'financialSettings', 'providerTopups',
+            'financialSettings', 'providerTopups', 'providerWithdrawals',
             'dropshippers', 'transferProductsList', 'allProviders', 'isAdmin', 'apiToken'
         ));
     }
@@ -364,6 +367,7 @@ class PanelController extends Controller
         $users = User::latest()->get();
 
         $pendingTopups = WalletTopup::where('status', 'pending')->with('user')->latest()->get();
+        $pendingWithdrawals = \App\Models\WalletWithdrawal::where('status', 'pending')->with('user')->latest()->get();
         $pendingCarrierSettlements = CarrierCashSettlement::where('status', 'pending')->with(['carrier', 'orders'])->latest()->get();
         $financialSettings = FinancialSetting::forTenant($admin->tenant_id ?? '01a1f5b7-11c2-7350-89ce-f96f436c8ceb');
 
@@ -372,7 +376,7 @@ class PanelController extends Controller
         return view('panels.admin', compact(
             'admin', 'stats', 'recentOrders', 'carriers', 'manifests',
             'stockTransfers', 'notifications', 'customers', 'warehouses', 'products', 'users',
-            'pendingTopups', 'pendingCarrierSettlements', 'financialSettings', 'apiToken'
+            'pendingTopups', 'pendingWithdrawals', 'pendingCarrierSettlements', 'financialSettings', 'apiToken'
         ));
     }
 

@@ -44,10 +44,13 @@ class FintechWalletController extends Controller
     {
         $user = Auth::user();
 
-        // Normalizar inputs del formulario web (amount_bob y qr_bolivia)
-        if (!$request->has('amount') && $request->has('amount_bob')) {
-            $request->merge(['amount' => $request->input('amount_bob')]);
+        // Normalizar inputs del formulario web (amount / amount_bob y qr_bolivia)
+        $rawAmount = $request->input('amount');
+        if ((empty($rawAmount) || !is_numeric($rawAmount) || (float)$rawAmount <= 0) && $request->filled('amount_bob')) {
+            $rawAmount = $request->input('amount_bob');
         }
+        $request->merge(['amount' => $rawAmount]);
+
         if ($request->input('payment_method') === 'qr_bolivia') {
             $request->merge(['payment_method' => 'qr_simple']);
         }
@@ -96,7 +99,7 @@ class FintechWalletController extends Controller
     {
         $admin = Auth::user();
         $this->ensureAdmin($admin);
-        $topup = WalletTopup::where('tenant_id', $admin->tenant_id)->findOrFail($id);
+        $topup = WalletTopup::findOrFail($id);
 
         try {
             $this->topupService->approveTopup($topup, $admin, $request->input('notes'));
@@ -124,7 +127,7 @@ class FintechWalletController extends Controller
     {
         $admin = Auth::user();
         $this->ensureAdmin($admin);
-        $topup = WalletTopup::where('tenant_id', $admin->tenant_id)->findOrFail($id);
+        $topup = WalletTopup::findOrFail($id);
 
         $reason = $request->input('reason', 'Comprobante no válido o depósito no verificado en cuenta bancaria.');
 

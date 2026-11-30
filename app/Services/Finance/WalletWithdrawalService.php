@@ -32,8 +32,12 @@ class WalletWithdrawalService
         }
 
         return DB::transaction(function () use ($user, $amount, $payoutData, $qrFile) {
+            $tenantId = $user->tenant_id ?? \App\Models\Tenant::first()?->id ?? '01a1b1b4-6928-70ba-8267-4008635cb1d0';
+
             $wallet = Wallet::where('user_id', $user->id)
-                ->where('tenant_id', $user->tenant_id)
+                ->where(function ($q) use ($tenantId) {
+                    $q->where('tenant_id', $tenantId)->orWhereNull('tenant_id');
+                })
                 ->where('currency', 'BOB')
                 ->lockForUpdate()
                 ->first();
@@ -51,12 +55,12 @@ class WalletWithdrawalService
             // 2. Guardar imagen de QR si fue adjuntada
             $qrPath = null;
             if ($qrFile) {
-                $qrPath = $qrFile->store("withdrawals/{$user->tenant_id}/qr", 'public');
+                $qrPath = $qrFile->store("withdrawals/{$tenantId}/qr", 'public');
             }
 
             // 3. Crear registro de retiro
             $withdrawal = WalletWithdrawal::create([
-                'tenant_id'         => $user->tenant_id,
+                'tenant_id'         => $tenantId,
                 'user_id'           => $user->id,
                 'wallet_id'         => $wallet->id,
                 'withdrawal_number' => WalletWithdrawal::generateWithdrawalNumber(),
@@ -73,7 +77,7 @@ class WalletWithdrawalService
 
             // 4. Registrar en el libro contable (Ledger)
             WalletTransaction::create([
-                'tenant_id'        => $user->tenant_id,
+                'tenant_id'        => $tenantId,
                 'wallet_id'        => $wallet->id,
                 'transaction_type' => 'withdrawal',
                 'amount'           => -$amount,

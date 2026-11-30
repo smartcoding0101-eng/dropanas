@@ -187,10 +187,14 @@
             </div>
             <div class="flex items-center gap-2 flex-wrap">
                 <a href="{{ route('admin.recargas.index') }}" class="px-3.5 py-1.5 rounded-xl bg-white/10 hover:bg-white/20 border border-white/20 text-xs font-semibold text-white transition inline-flex items-center gap-1.5">
-                    <i class="fa-solid fa-money-bill-transfer text-emerald-300"></i> Recargas
-                    @php $pendingTopupsHeaderCount = \App\Models\WalletTopup::where('status', 'pending')->count(); @endphp
-                    @if($pendingTopupsHeaderCount > 0)
-                        <span class="px-1.5 py-0.2 rounded-full text-[10px] bg-amber-500 text-white font-bold font-mono">{{ $pendingTopupsHeaderCount }}</span>
+                    <i class="fa-solid fa-money-bill-transfer text-emerald-300"></i> Recargas & Retiros
+                    @php 
+                        $pendingTopupsHeaderCount = \App\Models\WalletTopup::where('status', 'pending')->count();
+                        $pendingWithdrawalsHeaderCount = \App\Models\WalletWithdrawal::where('status', 'pending')->count();
+                        $totalPendingFintech = $pendingTopupsHeaderCount + $pendingWithdrawalsHeaderCount;
+                    @endphp
+                    @if($totalPendingFintech > 0)
+                        <span class="px-1.5 py-0.2 rounded-full text-[10px] bg-amber-500 text-white font-bold font-mono">{{ $totalPendingFintech }}</span>
                     @endif
                 </a>
                 <a href="{{ url('/panel/admin/kardex') }}" class="px-3.5 py-1.5 rounded-xl bg-white/10 hover:bg-white/20 border border-white/20 text-xs font-semibold text-white transition inline-flex items-center gap-1.5">
@@ -340,12 +344,19 @@
                     <span>Recargas Pendientes</span>
                     <span class="px-1.5 py-0.2 rounded-full text-[10px] bg-amber-500 text-white font-bold">{{ $pendingTopups->count() }}</span>
                 </button>
+                <button @click="activeFinTab = 'withdrawals'"
+                    :class="activeFinTab === 'withdrawals' ? 'bg-white text-indigo-700 shadow-xs font-bold' : 'text-slate-600 hover:text-slate-900 font-semibold'"
+                    class="px-3 py-1.5 rounded-lg text-xs transition flex items-center gap-1.5 cursor-pointer">
+                    <i class="fa-solid fa-arrow-up-from-bracket text-indigo-600"></i>
+                    <span>Retiros Pendientes</span>
+                    <span class="px-1.5 py-0.2 rounded-full text-[10px] bg-indigo-600 text-white font-bold">{{ $pendingWithdrawals->count() }}</span>
+                </button>
                 <button @click="activeFinTab = 'settlements'"
                     :class="activeFinTab === 'settlements' ? 'bg-white text-indigo-700 shadow-xs font-bold' : 'text-slate-600 hover:text-slate-900 font-semibold'"
                     class="px-3 py-1.5 rounded-lg text-xs transition flex items-center gap-1.5 cursor-pointer">
-                    <i class="fa-solid fa-receipt text-indigo-600"></i>
+                    <i class="fa-solid fa-receipt text-slate-600"></i>
                     <span>Rendiciones Courier</span>
-                    <span class="px-1.5 py-0.2 rounded-full text-[10px] bg-indigo-600 text-white font-bold">{{ $pendingCarrierSettlements->count() }}</span>
+                    <span class="px-1.5 py-0.2 rounded-full text-[10px] bg-amber-500 text-white font-bold">{{ $pendingCarrierSettlements->count() }}</span>
                 </button>
                 <button @click="activeFinTab = 'settings'"
                     :class="activeFinTab === 'settings' ? 'bg-white text-indigo-700 shadow-xs font-bold' : 'text-slate-600 hover:text-slate-900 font-semibold'"
@@ -429,6 +440,91 @@
                             <td colspan="7" class="py-8 text-center text-slate-400">
                                 <i class="fa-solid fa-circle-check text-2xl text-emerald-500 mb-1"></i>
                                 <div>No hay solicitudes de recarga pendientes de aprobación.</div>
+                            </td>
+                        </tr>
+                    @endforelse
+                </tbody>
+            </table>
+            </div>
+        </div>
+
+        <!-- TAB: RETIROS PENDIENTES -->
+        <div x-show="activeFinTab === 'withdrawals'">
+            <div class="px-5 py-3 bg-slate-50 border-b border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
+                <span class="text-slate-600">Mostrando solicitudes de retiro bancario y QR pendientes de transferencia por la administración.</span>
+                <a href="{{ route('admin.recargas.index', ['tab' => 'withdrawals']) }}" class="font-bold text-indigo-600 hover:text-indigo-800 flex items-center gap-1.5 transition">
+                    <i class="fa-solid fa-money-bill-transfer"></i>
+                    <span>Abrir Mesa Completa de Retiros</span>
+                    <i class="fa-solid fa-arrow-right text-[10px]"></i>
+                </a>
+            </div>
+            <div class="overflow-x-auto">
+            <table class="w-full text-left text-xs">
+                <thead class="bg-slate-50 text-slate-500 uppercase font-semibold border-b border-slate-200">
+                    <tr>
+                        <th class="py-3 px-4">Código Retiro</th>
+                        <th class="py-3 px-4">Beneficiario / Rol</th>
+                        <th class="py-3 px-4">Fecha</th>
+                        <th class="py-3 px-4 text-right">Monto a Desembolsar</th>
+                        <th class="py-3 px-4">Método / Destino Bancario</th>
+                        <th class="py-3 px-4">QR de Cobro</th>
+                        <th class="py-3 px-4 text-center">Acciones de Desembolso</th>
+                    </tr>
+                </thead>
+                <tbody class="divide-y divide-slate-100 text-slate-700 font-medium bg-white">
+                    @forelse($pendingWithdrawals as $withd)
+                        <tr class="hover:bg-slate-50/80 transition">
+                            <td class="py-3.5 px-4 font-mono font-bold text-[#0F172A]">{{ $withd->withdrawal_number }}</td>
+                            <td class="py-3.5 px-4">
+                                <div class="font-bold text-slate-900">{{ $withd->user?->name ?? 'Usuario' }}</div>
+                                <div class="text-[10px] text-slate-500 font-mono">{{ $withd->user?->email }} • <span class="capitalize">{{ $withd->user?->role }}</span></div>
+                            </td>
+                            <td class="py-3.5 px-4 text-slate-500">{{ $withd->created_at->format('d/m/Y H:i') }}</td>
+                            <td class="py-3.5 px-4 text-right font-mono font-black text-rose-600 text-sm">
+                                Bs. {{ number_format((float)$withd->amount_bob, 2) }}
+                            </td>
+                            <td class="py-3.5 px-4">
+                                <div class="font-bold text-slate-800">{{ $withd->bank_name ?? 'Transferencia Bancaria' }}</div>
+                                <div class="text-[11px] text-slate-500 font-mono">Cta: {{ $withd->account_number ?? 'S/N' }}</div>
+                                <div class="text-[10px] text-slate-400">Titular: {{ $withd->beneficiary_name }} (CI/NIT: {{ $withd->document_id ?? 'N/D' }})</div>
+                            </td>
+                            <td class="py-3.5 px-4">
+                                @if($withd->qr_code_path)
+                                    <a href="{{ asset('storage/' . $withd->qr_code_path) }}" target="_blank"
+                                       class="inline-flex items-center gap-1 text-[11px] font-bold text-indigo-600 hover:text-indigo-800 underline">
+                                        <i class="fa-solid fa-qrcode text-emerald-600"></i> Ver QR Cobro
+                                    </a>
+                                @else
+                                    <span class="text-slate-400">Transferencia</span>
+                                @endif
+                            </td>
+                            <td class="py-3.5 px-4 text-center">
+                                <div class="flex items-center justify-center gap-2">
+                                    <form action="{{ route('admin.recargas.withdrawals.approve', $withd->id) }}" method="POST" class="inline">
+                                        @csrf
+                                        <input type="hidden" name="transfer_reference" value="TRANSF-DIRECTA-{{ date('ymd') }}">
+                                        <input type="hidden" name="admin_notes" value="Transferencia realizada desde Panel Administrador">
+                                        <button type="submit" onclick="return confirm('¿Confirmas que ya realizaste la transferencia bancaria o pago QR por Bs. {{ number_format((float)$withd->amount_bob, 2) }} a {{ $withd->beneficiary_name }}?')"
+                                            class="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs shadow-xs flex items-center gap-1 cursor-pointer transition">
+                                            <i class="fa-solid fa-check"></i> Marcar Pagado
+                                        </button>
+                                    </form>
+                                    <form action="{{ route('admin.recargas.withdrawals.reject', $withd->id) }}" method="POST" class="inline">
+                                        @csrf
+                                        <input type="hidden" name="reason" value="Datos bancarios incorrectos o cuenta no verificada">
+                                        <button type="submit" onclick="return confirm('¿Rechazar este retiro y reembolsar Bs. {{ number_format((float)$withd->amount_bob, 2) }} a la billetera de {{ $withd->user?->name }}?')"
+                                            class="px-2.5 py-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 font-bold text-xs flex items-center gap-1 cursor-pointer transition">
+                                            <i class="fa-solid fa-xmark"></i> Rechazar
+                                        </button>
+                                    </form>
+                                </div>
+                            </td>
+                        </tr>
+                    @empty
+                        <tr>
+                            <td colspan="7" class="py-8 text-center text-slate-400">
+                                <i class="fa-solid fa-circle-check text-2xl text-emerald-500 mb-1"></i>
+                                <div>No hay solicitudes de retiro pendientes de procesar.</div>
                             </td>
                         </tr>
                     @endforelse

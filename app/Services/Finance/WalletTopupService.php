@@ -33,18 +33,20 @@ class WalletTopupService
             throw new RuntimeException('El monto de la recarga debe ser superior a 0 Bs.');
         }
 
+        $tenantId = $user->tenant_id ?? \App\Models\Tenant::first()?->id ?? '01a1b1b4-6928-70ba-8267-4008635cb1d0';
+
         $wallet = Wallet::firstOrCreate(
-            ['tenant_id' => $user->tenant_id, 'user_id' => $user->id, 'currency' => 'BOB'],
+            ['tenant_id' => $tenantId, 'user_id' => $user->id, 'currency' => 'BOB'],
             ['balance_available' => 0.00, 'balance_pending' => 0.00, 'balance_withdrawn' => 0.00]
         );
 
         $receiptPath = null;
         if ($receiptFile) {
-            $receiptPath = $receiptFile->store("topups/{$user->tenant_id}", 'public');
+            $receiptPath = $receiptFile->store("topups/{$tenantId}", 'public');
         }
 
         $topup = WalletTopup::create([
-            'tenant_id'       => $user->tenant_id,
+            'tenant_id'       => $tenantId,
             'user_id'         => $user->id,
             'wallet_id'       => $wallet->id,
             'topup_number'    => WalletTopup::generateTopupNumber(),

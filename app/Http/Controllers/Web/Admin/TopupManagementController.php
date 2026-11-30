@@ -30,7 +30,7 @@ class TopupManagementController extends Controller
     public function index(Request $request): View
     {
         $admin = Auth::user() ?? User::where('role', 'tenant_admin')->first();
-        $tenantId = $admin?->tenant_id ?? '01a1f5b7-11c2-7350-89ce-f96f436c8ceb';
+        $tenantId = $admin?->tenant_id ?? \App\Models\Tenant::first()?->id ?? '01a1b1b4-6928-70ba-8267-4008635cb1d0';
 
         $activeTab = $request->input('tab', 'topups');
         if (!in_array($activeTab, ['topups', 'withdrawals'])) {
@@ -41,7 +41,8 @@ class TopupManagementController extends Controller
         $search = trim((string) $request->input('search', ''));
 
         // 1. Query para Recargas (Topups)
-        $topupQuery = WalletTopup::where('tenant_id', $tenantId)
+        $topupQuery = WalletTopup::query()
+            ->when($tenantId, fn($q) => $q->where('tenant_id', $tenantId))
             ->with(['user', 'wallet', 'approvedBy'])
             ->latest();
 
@@ -64,16 +65,17 @@ class TopupManagementController extends Controller
         $topups = $topupQuery->paginate(15, ['*'], 'topups_page')->withQueryString();
 
         $kpis = [
-            'total_count'        => WalletTopup::where('tenant_id', $tenantId)->count(),
-            'pending_count'      => WalletTopup::where('tenant_id', $tenantId)->where('status', 'pending')->count(),
-            'approved_count'     => WalletTopup::where('tenant_id', $tenantId)->where('status', 'approved')->count(),
-            'rejected_count'     => WalletTopup::where('tenant_id', $tenantId)->where('status', 'rejected')->count(),
-            'total_approved_bob' => (float) WalletTopup::where('tenant_id', $tenantId)->where('status', 'approved')->sum('amount_bob'),
-            'pending_amount_bob' => (float) WalletTopup::where('tenant_id', $tenantId)->where('status', 'pending')->sum('amount_bob'),
+            'total_count'        => WalletTopup::when($tenantId, fn($q) => $q->where('tenant_id', $tenantId))->count(),
+            'pending_count'      => WalletTopup::when($tenantId, fn($q) => $q->where('tenant_id', $tenantId))->where('status', 'pending')->count(),
+            'approved_count'     => WalletTopup::when($tenantId, fn($q) => $q->where('tenant_id', $tenantId))->where('status', 'approved')->count(),
+            'rejected_count'     => WalletTopup::when($tenantId, fn($q) => $q->where('tenant_id', $tenantId))->where('status', 'rejected')->count(),
+            'total_approved_bob' => (float) WalletTopup::when($tenantId, fn($q) => $q->where('tenant_id', $tenantId))->where('status', 'approved')->sum('amount_bob'),
+            'pending_amount_bob' => (float) WalletTopup::when($tenantId, fn($q) => $q->where('tenant_id', $tenantId))->where('status', 'pending')->sum('amount_bob'),
         ];
 
         // 2. Query para Retiros (Withdrawals)
-        $withdrawalQuery = WalletWithdrawal::where('tenant_id', $tenantId)
+        $withdrawalQuery = WalletWithdrawal::query()
+            ->when($tenantId, fn($q) => $q->where('tenant_id', $tenantId))
             ->with(['user', 'wallet', 'processedBy'])
             ->latest();
 
@@ -98,12 +100,12 @@ class TopupManagementController extends Controller
         $withdrawals = $withdrawalQuery->paginate(15, ['*'], 'withdrawals_page')->withQueryString();
 
         $withdrawalKpis = [
-            'total_count'         => WalletWithdrawal::where('tenant_id', $tenantId)->count(),
-            'pending_count'       => WalletWithdrawal::where('tenant_id', $tenantId)->where('status', 'pending')->count(),
-            'completed_count'     => WalletWithdrawal::where('tenant_id', $tenantId)->where('status', 'completed')->count(),
-            'rejected_count'      => WalletWithdrawal::where('tenant_id', $tenantId)->where('status', 'rejected')->count(),
-            'total_completed_bob' => (float) WalletWithdrawal::where('tenant_id', $tenantId)->where('status', 'completed')->sum('amount_bob'),
-            'pending_amount_bob'  => (float) WalletWithdrawal::where('tenant_id', $tenantId)->where('status', 'pending')->sum('amount_bob'),
+            'total_count'         => WalletWithdrawal::when($tenantId, fn($q) => $q->where('tenant_id', $tenantId))->count(),
+            'pending_count'       => WalletWithdrawal::when($tenantId, fn($q) => $q->where('tenant_id', $tenantId))->where('status', 'pending')->count(),
+            'completed_count'     => WalletWithdrawal::when($tenantId, fn($q) => $q->where('tenant_id', $tenantId))->where('status', 'completed')->count(),
+            'rejected_count'      => WalletWithdrawal::when($tenantId, fn($q) => $q->where('tenant_id', $tenantId))->where('status', 'rejected')->count(),
+            'total_completed_bob' => (float) WalletWithdrawal::when($tenantId, fn($q) => $q->where('tenant_id', $tenantId))->where('status', 'completed')->sum('amount_bob'),
+            'pending_amount_bob'  => (float) WalletWithdrawal::when($tenantId, fn($q) => $q->where('tenant_id', $tenantId))->where('status', 'pending')->sum('amount_bob'),
         ];
 
         $financialSettings = FinancialSetting::forTenant($tenantId);
@@ -127,7 +129,7 @@ class TopupManagementController extends Controller
     public function approve(Request $request, string $id): JsonResponse|RedirectResponse
     {
         $admin = Auth::user() ?? User::where('role', 'tenant_admin')->first();
-        $topup = WalletTopup::where('tenant_id', $admin->tenant_id)->findOrFail($id);
+        $topup = WalletTopup::findOrFail($id);
 
         try {
             $notes = $request->input('notes', 'Transferencia verificada y aprobada por Administración Dropana');
@@ -155,7 +157,7 @@ class TopupManagementController extends Controller
     public function reject(Request $request, string $id): JsonResponse|RedirectResponse
     {
         $admin = Auth::user() ?? User::where('role', 'tenant_admin')->first();
-        $topup = WalletTopup::where('tenant_id', $admin->tenant_id)->findOrFail($id);
+        $topup = WalletTopup::findOrFail($id);
 
         $reason = $request->input('reason', 'Comprobante no válido o depósito no encontrado en extracto bancario.');
 
@@ -184,7 +186,7 @@ class TopupManagementController extends Controller
     public function approveWithdrawal(Request $request, string $id): JsonResponse|RedirectResponse
     {
         $admin = Auth::user() ?? User::where('role', 'tenant_admin')->first();
-        $withdrawal = WalletWithdrawal::where('tenant_id', $admin->tenant_id)->findOrFail($id);
+        $withdrawal = WalletWithdrawal::findOrFail($id);
 
         $validated = $request->validate([
             'transfer_reference' => 'required|string|max:100',
@@ -224,7 +226,7 @@ class TopupManagementController extends Controller
     public function rejectWithdrawal(Request $request, string $id): JsonResponse|RedirectResponse
     {
         $admin = Auth::user() ?? User::where('role', 'tenant_admin')->first();
-        $withdrawal = WalletWithdrawal::where('tenant_id', $admin->tenant_id)->findOrFail($id);
+        $withdrawal = WalletWithdrawal::findOrFail($id);
 
         $validated = $request->validate([
             'reason' => 'required|string|max:500',
