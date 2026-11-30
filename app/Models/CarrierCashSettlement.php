@@ -51,6 +51,11 @@ class CarrierCashSettlement extends Model
         return $this->attributes['receipt_path'] ?? null;
     }
 
+    public function getBankReferenceAttribute(): ?string
+    {
+        return $this->attributes['deposit_reference'] ?? null;
+    }
+
     public function carrier(): BelongsTo
     {
         return $this->belongsTo(User::class, 'carrier_id');

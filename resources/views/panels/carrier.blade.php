@@ -130,7 +130,7 @@
         </div>
 
         <div class="overflow-x-auto">
-            <table class="w-full text-left text-xs">
+            <table id="tabla-pedidos-ruta" class="w-full text-left text-xs">
                 <thead class="bg-slate-50 text-slate-500 uppercase font-semibold border-b border-slate-200">
                     <tr>
                         <th class="py-3 px-4">Guía / Pedido</th>
@@ -243,7 +243,7 @@
         </div>
 
         <div class="overflow-x-auto">
-            <table class="w-full text-left text-xs">
+            <table id="tabla-historial-rendiciones" class="w-full text-left text-xs">
                 <thead class="bg-slate-50 text-slate-500 uppercase font-semibold border-b border-slate-200">
                     <tr>
                         <th class="py-3 px-4">Nro Rendición</th>
@@ -409,6 +409,10 @@
                     @foreach($deliveredOrdersToSettle as $order)
                         <input type="hidden" name="order_ids[]" value="{{ $order->id }}">
                     @endforeach
+                    <input type="hidden" name="total_collected" value="{{ $deliveredOrdersToSettle->sum('total_amount_bob') }}">
+                    <input type="hidden" name="fees_earned" value="{{ $deliveredOrdersToSettle->sum('shipping_fee_bob') }}">
+                    <input type="hidden" name="net_deposit" value="{{ max(0, $deliveredOrdersToSettle->sum('total_amount_bob') - $deliveredOrdersToSettle->sum('shipping_fee_bob')) }}">
+                    <input type="hidden" name="payment_method" value="bank_transfer">
 
                     <!-- Resumen Financiero Automático -->
                     <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 p-3.5 bg-slate-50 rounded-xl border border-slate-200/80">

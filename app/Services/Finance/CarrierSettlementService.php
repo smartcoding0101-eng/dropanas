@@ -34,11 +34,11 @@ class CarrierSettlementService
         return DB::transaction(function () use ($carrier, $orderIds, $totalCollected, $feesEarned, $netDeposit, $paymentMethod, $depositRef, $receiptFile, $notes) {
             $tenantId = $carrier->tenant_id;
 
-            // Verificar pedidos del tenant que estén en estado entregado y pendientes de rendir
+            // Verificar pedidos del tenant que estén entregados/liquidados y pendientes de rendir en caja
             $orders = Order::whereIn('id', $orderIds)
                 ->where('tenant_id', $tenantId)
                 ->whereNull('carrier_cash_settlement_id')
-                ->where('status', 'delivered')
+                ->whereIn('status', ['delivered', 'settled'])
                 ->get();
 
             if ($orders->count() !== count($orderIds)) {

@@ -139,7 +139,8 @@ class AuditReconcileLedgersCommand extends Command
 
         foreach ($settledOrders as $order) {
             $total = (float) $order->total_amount_bob;
-            $components = (float) ($order->cost_amount_bob + $order->shipping_fee_bob + $order->platform_fee_bob + $order->dropshipper_profit_bob);
+            $sellerFee = (float) ($order->platform_fee_seller_bob ?? $order->platform_fee_bob);
+            $components = (float) ($order->cost_amount_bob + $order->shipping_fee_bob + $sellerFee + $order->dropshipper_profit_bob);
             $diffOrder = round(abs($total - $components), 2);
 
             if ($diffOrder > 0.05) { // tolerancia mínima a centavos de redondeo

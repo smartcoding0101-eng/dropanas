@@ -410,13 +410,14 @@ class PanelController extends Controller
             ->limit(5)
             ->get();
 
-        $deliveredOrdersToSettle = Order::where('status', 'delivered')
+        $deliveredOrdersToSettle = Order::whereIn('status', ['delivered', 'settled'])
             ->whereNull('carrier_cash_settlement_id')
             ->when($carrier, fn($q) => $q->where('carrier_id', $carrier->id))
             ->latest()
             ->get();
 
-        $carrierSettlements = CarrierCashSettlement::when($carrier, fn($q) => $q->where('carrier_id', $carrier->id))
+        $carrierSettlements = CarrierCashSettlement::where('tenant_id', $carrierUser->tenant_id ?? $authUser?->tenant_id)
+            ->when(!$isAdmin && $carrierUser, fn($q) => $q->where('carrier_id', $carrierUser->id))
             ->latest()
             ->limit(10)
             ->get();

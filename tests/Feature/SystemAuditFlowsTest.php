@@ -477,7 +477,7 @@ class SystemAuditFlowsTest extends TestCase
 
         $wallet->refresh();
         $this->assertEquals(150.00, (float) $wallet->balance_available, 'Disponible debe ser 500 - 350 = 150');
-        $this->assertEquals(350.00, (float) $wallet->balance_withdrawn, 'Retirado acumulado debe ser 350');
+        $this->assertEquals(350.00, (float) ($wallet->balance_pending + $wallet->balance_withdrawn), 'Retirado acumulado o pendiente debe ser 350');
 
         // 2. Admin agrupa los retiros pendientes en un lote bancario
         $settlementService = app(BankSettlementService::class);

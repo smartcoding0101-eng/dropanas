@@ -154,6 +154,27 @@ class FintechWalletController extends Controller
     {
         $carrier = Auth::user();
 
+        // Normalización de campos legacy del formulario blade
+        if (!$request->has('net_deposit') && $request->has('deposit_amount_bob')) {
+            $request->merge(['net_deposit' => $request->input('deposit_amount_bob')]);
+        }
+        if (!$request->has('deposit_reference') && $request->has('bank_reference')) {
+            $request->merge(['deposit_reference' => $request->input('bank_reference')]);
+        }
+        if (!$request->has('payment_method')) {
+            $request->merge(['payment_method' => 'bank_transfer']);
+        }
+        if (!$request->has('total_collected') && $request->has('order_ids')) {
+            $calcOrders = \App\Models\Order::whereIn('id', (array) $request->input('order_ids'))->get();
+            $request->merge([
+                'total_collected' => (float) $calcOrders->sum('total_amount_bob'),
+                'fees_earned'     => (float) $calcOrders->sum('shipping_fee_bob'),
+            ]);
+            if (!$request->has('net_deposit')) {
+                $request->merge(['net_deposit' => max(0, (float) $calcOrders->sum('total_amount_bob') - (float) $calcOrders->sum('shipping_fee_bob'))]);
+            }
+        }
+
         $validated = $request->validate([
             'order_ids'         => 'required|array|min:1',
             'order_ids.*'       => 'required|uuid|exists:orders,id',
@@ -163,8 +184,11 @@ class FintechWalletController extends Controller
             'payment_method'    => 'required|string|in:bank_transfer,qr_simple,cash_handover',
             'deposit_reference' => 'nullable|string|max:100',
             'receipt'           => 'nullable|image|max:5120',
+            'deposit_receipt'   => 'nullable|image|max:5120',
             'notes'             => 'nullable|string|max:255',
         ]);
+
+        $receiptFile = $request->file('receipt') ?? $request->file('deposit_receipt');
 
         try {
             $settlement = $this->carrierSettlementService->submitRouteSettlement(
@@ -175,7 +199,7 @@ class FintechWalletController extends Controller
                 (float) $validated['net_deposit'],
                 $validated['payment_method'],
                 $validated['deposit_reference'] ?? null,
-                $request->file('receipt'),
+                $receiptFile,
                 $validated['notes'] ?? null
             );
 

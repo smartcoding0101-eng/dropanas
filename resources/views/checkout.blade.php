@@ -892,11 +892,16 @@ function checkoutDemo() {
 
             try {
                 // 1. Obtener autenticación (usar token del usuario activo o autenticar demo)
+                const csrfToken = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
                 let token = this.apiToken;
                 if (!token) {
                     const loginRes = await fetch('/api/v1/auth/login', {
                         method: 'POST',
-                        headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
+                        headers: {
+                            'Content-Type': 'application/json',
+                            'Accept': 'application/json',
+                            'X-CSRF-TOKEN': csrfToken,
+                        },
                         body: JSON.stringify({ email: 'dropshipper@bolidrop.bo', password: 'password123' }),
                     });
                     const loginData = await loginRes.json();
@@ -933,6 +938,7 @@ function checkoutDemo() {
                         'Content-Type': 'application/json',
                         'Accept': 'application/json',
                         'Authorization': 'Bearer ' + token,
+                        'X-CSRF-TOKEN': csrfToken,
                     },
                     body: JSON.stringify(payload),
                 });
