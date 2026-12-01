@@ -19,20 +19,32 @@ Route::get('/registro', [\App\Http\Controllers\Web\AuthController::class, 'showR
 Route::post('/registro', [\App\Http\Controllers\Web\AuthController::class, 'register'])->middleware('throttle:10,1');
 Route::post('/logout', [\App\Http\Controllers\Web\AuthController::class, 'logout'])->name('logout');
 
-// Servir archivos públicos del storage (Garantiza visualización inmediata en cPanel de productos, vouchers de recarga, comprobantes de retiro, rendiciones y QR)
+// Servir archivos del storage en cPanel con protección estricta contra path traversal, symlink escape y privacidad financiera
 Route::get('/storage/{filepath}', function (string $filepath) {
-    // Sanitizar contra path traversal
-    $cleanPath = str_replace(['..', "\0"], '', $filepath);
-    $path = storage_path('app/public/' . $cleanPath);
+    $cleanPath = ltrim(str_replace(['..', '\\', "\0"], ['', '/', ''], $filepath), '/');
 
-    if (!file_exists($path) || !is_file($path)) {
+    // Los comprobantes y documentos financieros (vouchers, QRs de retiro, rendiciones, liquidaciones) requieren sesión autenticada
+    $protectedPrefixes = ['topups/', 'withdrawals/', 'carrier_settlements/', 'settlements/'];
+    foreach ($protectedPrefixes as $prefix) {
+        if (str_starts_with($cleanPath, $prefix) && !auth()->check()) {
+            abort(403, 'Autenticación requerida para visualizar comprobantes financieros.');
+        }
+    }
+
+    $baseDir = realpath(storage_path('app/public'));
+    $fullPath = realpath(storage_path('app/public/' . $cleanPath));
+
+    if (!$baseDir || !$fullPath || !str_starts_with($fullPath, $baseDir) || !is_file($fullPath)) {
         abort(404, 'Archivo no encontrado');
     }
 
-    $mimeType = mime_content_type($path) ?: 'application/octet-stream';
-    return response()->file($path, [
-        'Content-Type'  => $mimeType,
-        'Cache-Control' => 'public, max-age=86400',
+    $mimeType = mime_content_type($fullPath) ?: 'application/octet-stream';
+    $isPrivate = !str_starts_with($cleanPath, 'products/') && !str_starts_with($cleanPath, 'financial/');
+
+    return response()->file($fullPath, [
+        'Content-Type'           => $mimeType,
+        'X-Content-Type-Options' => 'nosniff',
+        'Cache-Control'          => $isPrivate ? 'private, no-store, max-age=0' : 'public, max-age=86400',
     ]);
 })->where('filepath', '.*')->name('storage.public.file');
 
@@ -174,7 +186,9 @@ Route::middleware(['auth'])->group(function () {
     // Paneles de usuario por rol
     Route::get('/panel/dropshipper', [PanelController::class, 'dropshipper'])->name('panel.dropshipper');
     Route::get('/panel/proveedor', [PanelController::class, 'proveedor'])->name('panel.proveedor');
-    Route::get('/panel/admin', [PanelController::class, 'admin'])->name('panel.admin');
+    Route::middleware(['admin'])->group(function () {
+        Route::get('/panel/admin', [PanelController::class, 'admin'])->name('panel.admin');
+    });
     Route::get('/panel/carrier', [PanelController::class, 'carrier'])->name('panel.carrier');
     Route::get('/panel/carrier/reportes', [\App\Http\Controllers\Web\CarrierReportController::class, 'index'])->name('carrier.reportes');
     Route::get('/panel/carrier/reportes/data', [\App\Http\Controllers\Web\CarrierReportController::class, 'dataJson'])->name('carrier.reportes.data');
@@ -216,15 +230,15 @@ Route::middleware(['auth'])->group(function () {
         Route::delete('/coverages/{coverageId}', [\App\Http\Controllers\Web\Admin\CarrierManagementController::class, 'deleteCoverage']) ->name('coverages.delete');
     });
 
-    // Configuración Manual o Sincronización de Tipo de Cambio BCB (Admin)
-    Route::post('/panel/admin/exchange-rate', [PanelController::class, 'updateExchangeRate'])->name('admin.exchange-rate.update');
+    // Configuración Manual o Sincronización de Tipo de Cambio BCB (Admin Exclusivo)
+    Route::middleware(['admin'])->group(function () {
+        Route::post('/panel/admin/exchange-rate', [PanelController::class, 'updateExchangeRate'])->name('admin.exchange-rate.update');
+        Route::post('/panel/admin/purge-records', [PanelController::class, 'purgeRecordsWeb'])->name('admin.purge-records');
+        Route::post('/panel/admin/deduplicate-products', [PanelController::class, 'deduplicateProductsWeb'])->name('admin.deduplicate-products');
+    });
 
-    // Vaciado de Registros Operativos y Purga de Usuarios (Admin Exclusivo)
-    Route::post('/panel/admin/purge-records', [PanelController::class, 'purgeRecordsWeb'])->name('admin.purge-records');
-    Route::post('/panel/admin/deduplicate-products', [PanelController::class, 'deduplicateProductsWeb'])->name('admin.deduplicate-products');
-
-    // Liquidaciones Bancarias Bolivia (Admin)
-    Route::prefix('settlements')->name('settlements.')->group(function () {
+    // Liquidaciones Bancarias Bolivia (Exclusivo Admin)
+    Route::middleware(['admin'])->prefix('settlements')->name('settlements.')->group(function () {
         Route::get('/',                [\App\Http\Controllers\Web\BankSettlementController::class, 'index'])    ->name('index');
         Route::post('/',               [\App\Http\Controllers\Web\BankSettlementController::class, 'store'])    ->name('store');
         Route::get('/{id}',            [\App\Http\Controllers\Web\BankSettlementController::class, 'show'])     ->name('show');
@@ -251,8 +265,8 @@ Route::middleware(['auth'])->group(function () {
         Route::post('/settings',                         [\App\Http\Controllers\Web\FintechWalletController::class, 'updateFinancialSettings'])  ->name('settings.update');
     });
 
-    // Reportes & Analytics Dashboard (Admin)
-    Route::prefix('reports')->name('reports.')->group(function () {
+    // Reportes & Analytics Dashboard (Exclusivo Admin)
+    Route::middleware(['admin'])->prefix('reports')->name('reports.')->group(function () {
         Route::get('/',                      [\App\Http\Controllers\Web\ReportController::class, 'index'])          ->name('index');
         Route::get('/api/daily-series',       [\App\Http\Controllers\Web\ReportController::class, 'dailySeriesJson'])->name('api.daily');
         Route::get('/api/kpis',               [\App\Http\Controllers\Web\ReportController::class, 'kpisJson'])       ->name('api.kpis');

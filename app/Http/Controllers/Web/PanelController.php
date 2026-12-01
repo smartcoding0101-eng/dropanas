@@ -25,7 +25,10 @@ class PanelController extends Controller
     public function dropshipper(Request $request)
     {
         $authUser = $request->user();
-        $isAdmin = $authUser && ($authUser->isTenantAdmin() || $authUser->isSuperAdmin() || in_array($authUser->role, ['tenant_admin', 'admin']));
+        $isAdmin = $authUser && $authUser->isAdmin();
+        if (!$authUser || (!$authUser->isDropshipper() && !$isAdmin)) {
+            abort(403, 'Acceso denegado. Exclusivo para vendedores dropshippers o administradores.');
+        }
 
         $dropshipper = ($authUser && $authUser->role === 'dropshipper' && !$request->filled('dropshipper_id'))
             ? $authUser
@@ -328,9 +331,10 @@ class PanelController extends Controller
     public function admin(Request $request)
     {
         $authUser = $request->user();
-        $admin = ($authUser && in_array($authUser->role, ['tenant_admin', 'admin']))
-            ? $authUser
-            : User::where('role', 'tenant_admin')->first();
+        if (!$authUser || !$authUser->isAdmin()) {
+            abort(403, 'Acceso denegado. Exclusivo para el Administrador del Sistema.');
+        }
+        $admin = $authUser;
 
         $stats = [
             'total_orders' => Order::count(),
@@ -404,10 +408,13 @@ class PanelController extends Controller
     public function carrier(Request $request)
     {
         $authUser = $request->user();
-        $isAdmin = $authUser && ($authUser->isTenantAdmin() || $authUser->isSuperAdmin() || in_array($authUser->role, ['tenant_admin', 'admin']));
-        $carrierUser = ($authUser && in_array($authUser->role, ['carrier', 'carrier_agent']))
+        $isAdmin = $authUser && $authUser->isAdmin();
+        if (!$authUser || (!$authUser->isCarrier() && !$isAdmin)) {
+            abort(403, 'Acceso denegado. Exclusivo para operadores logísticos / couriers o administradores.');
+        }
+        $carrierUser = $authUser->isCarrier()
             ? $authUser
-            : (User::where('role', 'carrier')->first() ?? $authUser ?? User::where('role', 'tenant_admin')->first());
+            : (User::whereIn('role', ['carrier', 'carrier_agent'])->first() ?? $authUser);
         $carrier = Carrier::first();
         $allCarriers = Carrier::all();
 
@@ -458,8 +465,13 @@ class PanelController extends Controller
      */
     public function fulfillment(Request $request)
     {
-        $user = User::where('role', 'fulfillment_client')->first()
-            ?? User::where('role', 'tenant_admin')->first();
+        $authUser = $request->user();
+        if (!$authUser || ($authUser->role !== 'fulfillment_client' && !$authUser->isAdmin())) {
+            abort(403, 'Acceso denegado. Exclusivo para clientes de fulfillment o administradores.');
+        }
+        $user = $authUser->role === 'fulfillment_client'
+            ? $authUser
+            : (User::where('role', 'fulfillment_client')->first() ?? $authUser);
 
         $stats = [
             'orders_month'    => Order::count(),

@@ -15,11 +15,11 @@ class EnsureTenantAdmin
     {
         $user = $request->user();
 
-        if (!$user || !$user->isTenantAdmin()) {
+        if (!$user || !$user->isAdmin()) {
             if ($request->expectsJson()) {
                 return response()->json([
                     'status'  => 'error',
-                    'message' => 'Acceso denegado. Exclusivo para administradores del sistema (Kardex Global).',
+                    'message' => 'Acceso denegado. Exclusivo para administradores del sistema.',
                 ], 403);
             }
 

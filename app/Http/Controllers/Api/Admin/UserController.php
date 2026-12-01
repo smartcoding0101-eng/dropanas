@@ -106,10 +106,10 @@ class UserController extends Controller
             Wallet::firstOrCreate(
                 ['user_id' => $user->id, 'currency' => 'BOB'],
                 [
-                    'tenant_id'           => $tenantId,
-                    'balance_bob'         => 0.00,
-                    'retained_balance_bob'=> 0.00,
-                    'is_active'           => true,
+                    'tenant_id'         => $tenantId,
+                    'balance_available' => 0.00,
+                    'balance_pending'   => 0.00,
+                    'balance_withdrawn' => 0.00,
                 ]
             );
         }

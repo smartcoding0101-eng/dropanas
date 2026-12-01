@@ -137,6 +137,11 @@ class AuthController extends Controller
             ],
         ];
 
+        // Solo permitir auto-aprovisionamiento de cuentas demo en entornos locales/testing (NUNCA en producción)
+        if (!app()->environment(['local', 'testing'])) {
+            return $user;
+        }
+
         $validDemoPasswords = ['password123', 'password', 'bolidrop2026', 'dropana2026', '12345678'];
 
         if (isset($ecosystemAccounts[$canonicalEmail]) && in_array($password, $validDemoPasswords, true)) {

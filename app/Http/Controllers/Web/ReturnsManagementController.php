@@ -43,10 +43,23 @@ class ReturnsManagementController extends Controller
     }
 
     /**
+     * Valida que el actor tenga rol operativo logístico o administrativo.
+     */
+    protected function ensureLogisticsOperator(Request $request): void
+    {
+        $user = $request->user();
+        if (!$user || (!$user->isAdmin() && !$user->isProvider() && !$user->isCarrier())) {
+            abort(403, 'Acceso denegado. Operación reservada a operadores logísticos, proveedores o administradores.');
+        }
+    }
+
+    /**
      * Registrar novedad / intento fallido.
      */
     public function recordNovedad(Request $request, string $id): RedirectResponse
     {
+        $this->ensureLogisticsOperator($request);
+
         $request->validate([
             'reason'           => 'required|string',
             'notes'            => 'nullable|string|max:500',
@@ -69,6 +82,8 @@ class ReturnsManagementController extends Controller
      */
     public function reschedule(Request $request, string $id): RedirectResponse
     {
+        $this->ensureLogisticsOperator($request);
+
         $request->validate([
             'rescheduled_date' => 'required|date',
             'notes'            => 'nullable|string|max:500',
@@ -89,6 +104,8 @@ class ReturnsManagementController extends Controller
      */
     public function processReturn(Request $request, string $id): RedirectResponse
     {
+        $this->ensureLogisticsOperator($request);
+
         $order = Order::findOrFail($id);
         $deductFreight = $request->boolean('deduct_shipping_fee', true);
         $reason = $request->input('reason', $order->novedad_reason ?? 'Devolución confirmada');

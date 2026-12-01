@@ -78,15 +78,15 @@ class BinancePayWebhookController extends Controller
             return response()->json(['returnCode' => 'FAIL', 'returnMessage' => 'Order not found'], 404);
         }
 
-        // 3. Confirmar pago y orden atómicamente
+        // 3. Confirmar pago y orden atómicamente con bloqueo pesimista (Idempotencia ACID)
         DB::transaction(function () use ($order, $bizData) {
-            if ($order->status === 'pending_confirmation') {
-                $order->status = 'confirmed';
-                $order->save();
+            $lockedOrder = Order::where('id', $order->id)->lockForUpdate()->first();
+            if ($lockedOrder && $lockedOrder->status === 'pending_confirmation') {
+                $lockedOrder->status = 'confirmed';
+                $lockedOrder->save();
 
-                // Registrar en log o metadatos de la orden
-                Log::info("Pedido #{$order->order_number} confirmado exitosamente vía Binance Pay (USDT).", [
-                    'amount_usdt' => $bizData['totalFee'] ?? $order->total_amount_bob,
+                Log::info("Pedido #{$lockedOrder->order_number} confirmado exitosamente vía Binance Pay (USDT).", [
+                    'amount_usdt'    => $bizData['totalFee'] ?? $lockedOrder->total_amount_bob,
                     'transaction_id' => $bizData['transactionId'] ?? null,
                 ]);
             }

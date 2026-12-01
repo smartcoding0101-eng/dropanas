@@ -16,7 +16,10 @@ class AuditReconcileLedgersCommand extends Command
      *
      * @var string
      */
-    protected $signature = 'audit:reconcile-ledgers {--tenant_id= : Filtrar por tenant específico} {--fix : Intentar corregir pequeñas desviaciones}';
+    protected $signature = 'audit:reconcile-ledgers
+        {--tenant_id= : Filtrar por tenant específico}
+        {--fix : Reconciliar creando asiento de ajuste de apertura en el ledger}
+        {--sync-to-ledger : Eliminar saldos fantasma sin respaldo ajustando cada billetera a su suma real del libro mayor}';
 
     /**
      * The console command description.
@@ -58,6 +61,37 @@ class AuditReconcileLedgersCommand extends Command
             $diffWithdrawn = round(abs($sumWithdrawals - $balanceWithdrawn), 2);
 
             if ($diffAvailable > 0.00 || $diffWithdrawn > 0.00) {
+                if ($this->option('sync-to-ledger')) {
+                    if ($diffAvailable > 0.00) {
+                        if ($sumNetTransactions >= 0) {
+                            $wallet->balance_available = round($sumNetTransactions, 2);
+                            $wallet->save();
+                            $this->warn("🧹 Billetera {$wallet->id} ({$wallet->user?->email}): Eliminado saldo fantasma (Bs. " . number_format($balanceAvailable, 2) . " → Bs. " . number_format($wallet->balance_available, 2) . " según Ledger).");
+                        } else {
+                            // Si el ledger quedó negativo por retiros previos sobre saldo fantasma, llevar a Bs. 0.00 con asiento de regularización auditable
+                            $regularization = round(abs($sumNetTransactions), 2);
+                            $wallet->balance_available = 0.00;
+                            $wallet->save();
+                            WalletTransaction::create([
+                                'tenant_id'        => $wallet->tenant_id,
+                                'wallet_id'        => $wallet->id,
+                                'transaction_type' => 'manual_adjustment',
+                                'amount'           => $regularization,
+                                'balance_after'    => 0.00,
+                                'description'      => 'Regularización contable por eliminación de saldo demo heredado (cierre a Bs. 0.00)',
+                            ]);
+                            $this->warn("🧹 Billetera {$wallet->id} ({$wallet->user?->email}): Eliminado saldo fantasma (Bs. " . number_format($balanceAvailable, 2) . " → Bs. 0.00) con asiento de regularización de Bs. {$regularization}.");
+                        }
+                    }
+
+                    if ($diffWithdrawn > 0.00) {
+                        $wallet->balance_withdrawn = round($sumWithdrawals, 2);
+                        $wallet->save();
+                        $this->warn("🧹 Billetera {$wallet->id}: balance_withdrawn sincronizado al ledger (Bs. {$wallet->balance_withdrawn}).");
+                    }
+                    continue;
+                }
+
                 if ($this->option('fix')) {
                     // Reconciliar discrepancia creando registro de ajuste contable auditable
                     if ($diffAvailable > 0.00) {

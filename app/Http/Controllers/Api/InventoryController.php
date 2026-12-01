@@ -37,6 +37,14 @@ class InventoryController extends Controller
     /** Transferir stock físico entre dos bodegas bolivianas */
     public function transfer(Request $request): JsonResponse
     {
+        $user = $request->user();
+        if (!$user || (!$user->isProvider() && !$user->isAdmin())) {
+            return response()->json([
+                'status'  => 'error',
+                'message' => 'Acceso denegado. Solo proveedores mayoristas o administradores pueden transferir inventario.',
+            ], 403);
+        }
+
         $validated = $request->validate([
             'from_warehouse_id' => 'required|exists:warehouses,id|different:to_warehouse_id',
             'to_warehouse_id'   => 'required|exists:warehouses,id',
@@ -167,6 +175,14 @@ class InventoryController extends Controller
     /** Configurar alerta de stock mínimo */
     public function setAlert(Request $request): JsonResponse
     {
+        $user = $request->user();
+        if (!$user || (!$user->isProvider() && !$user->isAdmin())) {
+            return response()->json([
+                'status'  => 'error',
+                'message' => 'Acceso denegado. Solo proveedores o administradores pueden configurar alertas de stock.',
+            ], 403);
+        }
+
         $validated = $request->validate([
             'product_id'           => 'required|exists:products,id',
             'warehouse_id'         => 'required|exists:warehouses,id',

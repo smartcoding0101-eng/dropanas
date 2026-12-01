@@ -86,24 +86,30 @@ class BinancePayAdapter implements PaymentProviderInterface
 
         $secretKey = config('services.binance.secret_key');
         if (!$secretKey) {
-            // Modo local / Sandbox / Staging
-            return true;
+            // En producción, fallar cerrado (Fail-Closed) si no hay secreto HMAC configurado
+            if (app()->isProduction()) {
+                Log::critical('Binance Pay Webhook rechazado: BINANCE_PAY_SECRET_KEY no configurada en producción.');
+                return false;
+            }
+            // Solo permitir modo sandbox sin secreto en entornos local/testing
+            return app()->environment(['local', 'testing']);
         }
 
-        // Validación de firma HMAC oficial de Binance Pay
-        $timestamp = $headers['binancepay-timestamp'][0] ?? $headers['Binancepay-Timestamp'][0] ?? null;
-        $nonce = $headers['binancepay-nonce'][0] ?? $headers['Binancepay-Nonce'][0] ?? null;
-        $signature = $headers['binancepay-signature'][0] ?? $headers['Binancepay-Signature'][0] ?? null;
+        // Validación estricta de firma HMAC-SHA512 oficial de Binance Pay (nunca omitir headers)
+        $timestamp = $headers['binancepay-timestamp'][0] ?? $headers['Binancepay-Timestamp'][0] ?? $headers['BinancePay-Timestamp'][0] ?? null;
+        $nonce     = $headers['binancepay-nonce'][0] ?? $headers['Binancepay-Nonce'][0] ?? $headers['BinancePay-Nonce'][0] ?? null;
+        $signature = $headers['binancepay-signature'][0] ?? $headers['Binancepay-Signature'][0] ?? $headers['BinancePay-Signature'][0] ?? null;
 
         if (!$timestamp || !$nonce || !$signature) {
-            return true; // En desarrollo permitir si no se envían headers completos
+            Log::warning('Binance Pay Webhook rechazado por ausencia de encabezados criptográficos HMAC.');
+            return false;
         }
 
         $bodyString = json_encode($payload);
         $payloadToSign = "{$timestamp}\n{$nonce}\n{$bodyString}\n";
         $computedSignature = strtoupper(hash_hmac('sha512', $payloadToSign, $secretKey));
 
-        return hash_equals($computedSignature, $signature);
+        return hash_equals($computedSignature, strtoupper((string) $signature));
     }
 
     public function checkStatus(string $transactionReference): string

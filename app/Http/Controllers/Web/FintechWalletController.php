@@ -156,6 +156,9 @@ class FintechWalletController extends Controller
     public function submitCarrierSettlement(Request $request): JsonResponse|RedirectResponse
     {
         $carrier = Auth::user();
+        if (!$carrier || (!$carrier->isCarrier() && !$carrier->isAdmin())) {
+            abort(403, 'Acceso denegado. Solo transportistas (couriers) o administradores pueden enviar rendiciones de caja.');
+        }
 
         // Normalización de campos legacy del formulario blade
         if (!$request->has('net_deposit') && $request->has('deposit_amount_bob')) {

@@ -17,29 +17,13 @@ class CheckoutController extends Controller
      */
     public function index(Request $request)
     {
-        // Garantizar saldo suficiente para pruebas operativas en el demo
-        $demoDropshipper = User::where('email', 'dropshipper@bolidrop.bo')->first();
-        if ($demoDropshipper) {
-            $wallet = Wallet::firstOrCreate(
-                ['tenant_id' => $demoDropshipper->tenant_id, 'user_id' => $demoDropshipper->id],
-                ['currency' => 'BOB', 'balance_available' => 10000.00, 'balance_pending' => 0.00, 'balance_withdrawn' => 0.00]
-            );
-            if ((float) $wallet->balance_available < 3000.00) {
-                $wallet->balance_available = 10000.00;
-                $wallet->save();
-            }
-        }
-
+        // Garantizar únicamente la existencia del registro de billetera en Bs. 0.00 sin acreditar fondos artificiales
         $authUser = auth()->user();
         if ($authUser) {
-            $userWallet = Wallet::firstOrCreate(
-                ['tenant_id' => $authUser->tenant_id, 'user_id' => $authUser->id],
-                ['currency' => 'BOB', 'balance_available' => 10000.00, 'balance_pending' => 0.00, 'balance_withdrawn' => 0.00]
+            Wallet::firstOrCreate(
+                ['tenant_id' => $authUser->tenant_id, 'user_id' => $authUser->id, 'currency' => 'BOB'],
+                ['balance_available' => 0.00, 'balance_pending' => 0.00, 'balance_withdrawn' => 0.00]
             );
-            if ((float) $userWallet->balance_available < 3000.00) {
-                $userWallet->balance_available = 10000.00;
-                $userWallet->save();
-            }
         }
 
         $currentApiToken = $authUser ? $authUser->createToken('checkout_web')->plainTextToken : null;

@@ -50,8 +50,7 @@ class OrderStatusController extends Controller
         string $id,
         SettlementConciliationService $settlementService
     ): JsonResponse {
-        $user  = $request->user();
-        $order = Order::with(['items.product', 'carrier', 'warehouse', 'dropshipper'])->findOrFail($id);
+        $user = $request->user();
 
         $validated = $request->validate([
             'status'                   => 'required|string',
@@ -62,36 +61,47 @@ class OrderStatusController extends Controller
             'rescheduled_delivery_at'  => 'nullable|date',
         ]);
 
-        $newStatus   = $validated['status'];
-        $currentStatus = $order->status;
+        $newStatus = $validated['status'];
 
-        // Validar que la transición sea válida
-        $allowedTransitions = self::VALID_TRANSITIONS[$currentStatus] ?? ['next' => [], 'roles' => []];
+        // Ejecutar lectura con lockForUpdate() y validación de transición DENTRO de la transacción ACID (anti-TOCTOU / doble descuento)
+        return DB::transaction(function () use ($id, $user, $newStatus, $validated, $settlementService): JsonResponse {
+            $order = Order::with(['items.product', 'carrier', 'warehouse', 'dropshipper'])
+                ->where('id', $id)
+                ->lockForUpdate()
+                ->firstOrFail();
 
-        if (!in_array($newStatus, $allowedTransitions['next'])) {
-            return response()->json([
-                'status'  => 'error',
-                'message' => "No se puede transicionar el pedido de '{$currentStatus}' a '{$newStatus}'.",
-                'current_status' => $currentStatus,
-                'allowed_next'   => $allowedTransitions['next'],
-            ], 422);
-        }
+            $currentStatus = $order->status;
 
-        // Validar que el rol del usuario tenga permiso para esta transición
-        $allowedRoles = $allowedTransitions['roles'];
-        if (!empty($allowedRoles) && !in_array($user->role, $allowedRoles)) {
-            return response()->json([
-                'status'  => 'error',
-                'message' => "Tu rol '{$user->role}' no tiene permiso para realizar esta transición.",
-            ], 403);
-        }
+            // Validar que la transición sea válida
+            $allowedTransitions = self::VALID_TRANSITIONS[$currentStatus] ?? ['next' => [], 'roles' => []];
 
-        // Los dropshippers solo pueden ver sus propios pedidos
-        if ($user->isDropshipper() && $order->dropshipper_id !== $user->id) {
-            return response()->json(['status' => 'error', 'message' => 'Acceso denegado.'], 403);
-        }
+            if (!in_array($newStatus, $allowedTransitions['next'], true)) {
+                return response()->json([
+                    'status'         => 'error',
+                    'message'        => "No se puede transicionar el pedido de '{$currentStatus}' a '{$newStatus}'.",
+                    'current_status' => $currentStatus,
+                    'allowed_next'   => $allowedTransitions['next'],
+                ], 422);
+            }
 
-        return DB::transaction(function () use ($order, $newStatus, $validated, $settlementService): JsonResponse {
+            // Validar que el rol del usuario tenga permiso para esta transición
+            $allowedRoles = $allowedTransitions['roles'];
+            $roleAuthorized = $user->isAdmin()
+                || in_array($user->role, $allowedRoles, true)
+                || ($user->isCarrier() && in_array('carrier', $allowedRoles, true));
+
+            if (!empty($allowedRoles) && !$roleAuthorized) {
+                return response()->json([
+                    'status'  => 'error',
+                    'message' => "Tu rol '{$user->role}' no tiene permiso para realizar esta transición.",
+                ], 403);
+            }
+
+            // Los dropshippers solo pueden operar sus propios pedidos
+            if ($user->isDropshipper() && (string) $order->dropshipper_id !== (string) $user->id) {
+                return response()->json(['status' => 'error', 'message' => 'Acceso denegado.'], 403);
+            }
+
             $order->status = $newStatus;
 
             // Timestamps por estado

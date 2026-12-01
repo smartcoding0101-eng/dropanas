@@ -10,11 +10,37 @@ use Illuminate\Http\Request;
 class ShippingLabelController extends Controller
 {
     /**
+     * Anti-IDOR: verifica que el usuario autenticado tenga derecho a acceder al documento logístico del pedido.
+     */
+    protected function authorizeOrderAccess(Order $order): void
+    {
+        $user = auth()->user();
+        if (!$user) {
+            abort(403, 'Autenticación requerida.');
+        }
+
+        if ($user->isAdmin() || $user->isCarrier()) {
+            return;
+        }
+
+        if ($user->isDropshipper() && (string) $order->dropshipper_id === (string) $user->id) {
+            return;
+        }
+
+        if ($user->isProvider() && $order->items->contains(fn ($item) => (string) $item->provider_id === (string) $user->id)) {
+            return;
+        }
+
+        abort(403, 'No tienes autorización para acceder a las etiquetas o notas de entrega de este pedido.');
+    }
+
+    /**
      * Muestra la etiqueta térmica individual de un pedido para impresión (Zebra 4x6 / A6).
      */
     public function show(string $id, BarcodeGeneratorService $barcodeService)
     {
         $order = Order::with(['items.product', 'carrier', 'warehouse', 'dropshipper'])->findOrFail($id);
+        $this->authorizeOrderAccess($order);
 
         $barcodeText = $order->tracking_number ?: $order->order_number;
         $barcodeSvg = $barcodeService->generateSvg($barcodeText, 2, 55);
@@ -60,6 +86,7 @@ class ShippingLabelController extends Controller
     public function deliveryNote(string $id, BarcodeGeneratorService $barcodeService)
     {
         $order = Order::with(['items.product', 'carrier', 'warehouse', 'dropshipper'])->findOrFail($id);
+        $this->authorizeOrderAccess($order);
 
         $barcodeText = $order->tracking_number ?: $order->order_number;
         $barcodeSvg = $barcodeService->generateSvg($barcodeText, 2, 45);

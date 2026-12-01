@@ -49,6 +49,14 @@ class User extends Authenticatable
         return $this->role === 'tenant_admin';
     }
 
+    /**
+     * Verifica si el usuario posee privilegios administrativos globales del tenant.
+     */
+    public function isAdmin(): bool
+    {
+        return in_array($this->role, ['tenant_admin', 'admin', 'superadmin'], true);
+    }
+
     public function isProvider(): bool
     {
         return $this->role === 'provider';

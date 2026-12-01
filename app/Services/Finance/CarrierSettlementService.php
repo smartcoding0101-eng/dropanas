@@ -33,16 +33,38 @@ class CarrierSettlementService
 
         return DB::transaction(function () use ($carrier, $orderIds, $totalCollected, $feesEarned, $netDeposit, $paymentMethod, $depositRef, $receiptFile, $notes) {
             $tenantId = $carrier->tenant_id;
+            $uniqueOrderIds = array_values(array_unique($orderIds));
 
-            // Verificar pedidos del tenant que estén entregados/liquidados y pendientes de rendir en caja
-            $orders = Order::whereIn('id', $orderIds)
+            // Bloqueo pesimista sobre las órdenes para prevenir doble rendición concurrente
+            $orders = Order::whereIn('id', $uniqueOrderIds)
                 ->where('tenant_id', $tenantId)
                 ->whereNull('carrier_cash_settlement_id')
                 ->whereIn('status', ['delivered', 'settled'])
+                ->lockForUpdate()
                 ->get();
 
-            if ($orders->count() !== count($orderIds)) {
+            if ($orders->count() !== count($uniqueOrderIds)) {
                 throw new RuntimeException('Uno o más pedidos seleccionados no están disponibles para rendición o ya fueron rendidos.');
+            }
+
+            // Integridad matemática FinTech: validar que no haya montos negativos ni fletes inflados sobre los pedidos reales
+            $expectedCollected = round((float) $orders->sum('total_amount_bob'), 2);
+            $expectedFees      = round((float) $orders->sum('shipping_fee_bob'), 2);
+
+            if ($totalCollected < 0 || $feesEarned < 0 || $netDeposit < 0) {
+                throw new RuntimeException('Los montos de la rendición no pueden ser negativos.');
+            }
+
+            if ($feesEarned > ($expectedFees + 0.01)) {
+                throw new RuntimeException(
+                    "Los fletes declarados (Bs. {$feesEarned}) superan el flete real de los pedidos seleccionados (Bs. {$expectedFees})."
+                );
+            }
+
+            if (abs($totalCollected - $expectedCollected) > 0.05) {
+                throw new RuntimeException(
+                    "El recaudo total declarado (Bs. {$totalCollected}) no coincide con el total de los pedidos seleccionados (Bs. {$expectedCollected})."
+                );
             }
 
             $receiptPath = null;
@@ -131,25 +153,29 @@ class CarrierSettlementService
                 ]);
 
                 // ==============================================================
-                // 2. LIQUIDACIÓN AL PROVEEDOR MAYORISTA
+                // 2. LIQUIDACIÓN AL PROVEEDOR MAYORISTA (Agrupado por proveedor: 1 fee por orden/proveedor)
                 // ==============================================================
-                foreach ($order->items as $item) {
+                $itemsByProvider = $order->items->groupBy('provider_id');
+                $providerFeeTotal = (float) ($order->platform_fee_provider_bob ?? 5.00);
+                $providerCount = max(1, $itemsByProvider->count());
+                $feePerProvider = round($providerFeeTotal / $providerCount, 2);
+
+                foreach ($itemsByProvider as $providerId => $providerItems) {
                     $providerWallet = Wallet::where('tenant_id', $tenantId)
-                        ->where('user_id', $item->provider_id)
+                        ->where('user_id', $providerId)
                         ->where('currency', 'BOB')
                         ->lockForUpdate()
                         ->first() ?? Wallet::create([
                             'tenant_id' => $tenantId,
-                            'user_id' => $item->provider_id,
+                            'user_id' => $providerId,
                             'currency' => 'BOB',
                             'balance_available' => 0.00,
                             'balance_pending' => 0.00,
                             'balance_withdrawn' => 0.00,
                         ]);
 
-                    $costPayout = (float) $item->unit_cost_bob * $item->quantity;
-                    $providerFee = (float) ($order->platform_fee_provider_bob ?? 5.00);
-                    $netProviderPayout = max(0.00, round($costPayout - $providerFee, 2));
+                    $costPayout = round((float) $providerItems->sum(fn ($i) => (float) $i->unit_cost_bob * (int) $i->quantity), 2);
+                    $netProviderPayout = max(0.00, round($costPayout - $feePerProvider, 2));
 
                     $providerWallet->balance_available += $netProviderPayout;
                     $providerWallet->save();
@@ -162,7 +188,7 @@ class CarrierSettlementService
                         'balance_after'    => $providerWallet->balance_available,
                         'reference_type'   => 'order',
                         'reference_id'     => $order->id,
-                        'description'      => "Liquidación costo de venta pedido #{$order->order_number} (Costo: Bs. {$costPayout} - Fee Dropana: Bs. {$providerFee})",
+                        'description'      => "Liquidación costo de venta pedido #{$order->order_number} (Costo: Bs. {$costPayout} - Fee Dropana: Bs. {$feePerProvider})",
                         'notes'            => "Acreditado a cuenta de proveedor",
                     ]);
                 }

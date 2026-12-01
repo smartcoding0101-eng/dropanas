@@ -82,35 +82,42 @@ class ReverseLogisticsService
         ?string $reason = null,
         string $condition = 'optimal'
     ): Order {
-        if ($order->status === 'returned') {
-            return $order;
-        }
-
         return DB::transaction(function () use ($order, $deductShippingFeeFromDropshipper, $reason, $condition) {
+            // Bloqueo pesimista ACID dentro de la transacción para prevenir doble devolución o devolución de orden liquidada
+            $freshOrder = Order::where('id', $order->id)->lockForUpdate()->firstOrFail();
+
+            if ($freshOrder->status === 'returned') {
+                return $freshOrder;
+            }
+
+            if (in_array($freshOrder->status, ['settled', 'cancelled', 'annulled'], true)) {
+                throw new \RuntimeException("No se puede procesar devolución para un pedido en estado '{$freshOrder->status}'.");
+            }
+
             // 1. Reintegrar stock a la bodega con trazabilidad en Kardex
-            $this->restockItemsToWarehouse($order, $condition, $reason);
+            $this->restockItemsToWarehouse($freshOrder, $condition, $reason);
 
             // 2. Liquidación financiera de devolución:
-            if ($order->prepaid_at) {
+            if ($freshOrder->prepaid_at) {
                 // Reembolsar costo de producto + fee de plataforma reteniendo el flete ya consumido
                 app(\App\Services\Finance\OrderPrepaymentService::class)->refundPrepayment(
-                    $order,
+                    $freshOrder,
                     "Reembolso por devolución logística inversa: " . ($reason ?? 'Devolución a bodega'),
                     true // retiene flete de courier ya ejecutado
                 );
-            } elseif ($deductShippingFeeFromDropshipper && (float)$order->shipping_fee_bob > 0) {
+            } elseif ($deductShippingFeeFromDropshipper && (float) $freshOrder->shipping_fee_bob > 0) {
                 // Sólo si no hubo prepago adelantado se aplica el débito por flete
-                $this->chargeReturnFreightToDropshipper($order, (float)$order->shipping_fee_bob, $reason);
+                $this->chargeReturnFreightToDropshipper($freshOrder, (float) $freshOrder->shipping_fee_bob, $reason);
             }
 
             // 3. Actualizar estado de orden
-            $order->status = 'returned';
+            $freshOrder->status = 'returned';
             if ($reason) {
-                $order->novedad_reason = $reason;
+                $freshOrder->novedad_reason = $reason;
             }
-            $order->save();
+            $freshOrder->save();
 
-            return $order;
+            return $freshOrder;
         });
     }
 
