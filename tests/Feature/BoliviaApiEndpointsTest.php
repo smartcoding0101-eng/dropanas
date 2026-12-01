@@ -43,9 +43,32 @@ class BoliviaApiEndpointsTest extends TestCase
 
     public function test_can_list_products_with_warehouse_inventory(): void
     {
-        $response = $this->getJson('/api/v1/products');
+        // Invitado público no debe recibir cost_price_bob, solo rango y sugerido
+        $publicResponse = $this->getJson('/api/v1/products');
+        $publicResponse->assertStatus(200)
+            ->assertJsonStructure([
+                'status',
+                'data' => [
+                    'data' => [
+                        '*' => [
+                            'id',
+                            'name',
+                            'sku',
+                            'suggested_price_bob',
+                            'min_price_bob',
+                            'max_price_bob',
+                            'warehouse_inventories',
+                        ],
+                    ],
+                ],
+            ]);
+        $firstPublic = $publicResponse->json('data.data.0');
+        $this->assertArrayNotHasKey('cost_price_bob', $firstPublic);
 
-        $response->assertStatus(200)
+        // Dropshipper autenticado sí recibe su costo base (cost_price_bob)
+        $dropshipper = User::where('email', 'dropshipper@bolidrop.bo')->first();
+        $authResponse = $this->actingAs($dropshipper, 'sanctum')->getJson('/api/v1/products');
+        $authResponse->assertStatus(200)
             ->assertJsonStructure([
                 'status',
                 'data' => [
@@ -57,6 +80,7 @@ class BoliviaApiEndpointsTest extends TestCase
                             'cost_price_bob',
                             'suggested_price_bob',
                             'min_price_bob',
+                            'max_price_bob',
                             'warehouse_inventories',
                         ],
                     ],

@@ -138,8 +138,10 @@
                             <span class="absolute top-3 left-3 bg-emerald-50 border border-emerald-200 text-emerald-700 text-[9px] font-bold px-2 py-0.5 rounded-full uppercase tracking-wider">
                                 <i class="fa-solid fa-truck-fast mr-0.5"></i> COD
                             </span>
-                            {{-- ROI Badge --}}
-                            <span class="absolute top-3 right-3 px-2 py-0.5 rounded-md bg-emerald-50 border border-emerald-200 text-emerald-700 font-mono font-extrabold text-[10px]" x-text="'+' + (product?.roi_percent || 0) + '% ROI'"></span>
+                            {{-- ROI Badge (solo roles autorizados) --}}
+                            <template x-if="product?.can_see_cost">
+                                <span class="absolute top-3 right-3 px-2 py-0.5 rounded-md bg-emerald-50 border border-emerald-200 text-emerald-700 font-mono font-extrabold text-[10px]" x-text="'+' + (product?.roi_percent || 0) + '% ROI'"></span>
+                            </template>
                         </div>
 
                         {{-- Thumbnail Strip --}}
@@ -263,24 +265,40 @@
                                 <span><i class="fa-solid fa-coins text-[#4F46E5] mr-1"></i> Desglose Financiero (BOB)</span>
                                 <span class="text-[9px] font-mono text-slate-400" x-text="'Peso: ' + (product?.weight_kg || 0.5) + ' kg'"></span>
                             </div>
-                            <div class="grid grid-cols-3 gap-2 text-center">
+                            <div class="grid gap-2 text-center"
+                                 :class="product?.can_see_cost ? (product?.max_price_bob != null ? 'grid-cols-2 sm:grid-cols-4' : 'grid-cols-3') : (product?.max_price_bob != null ? 'grid-cols-3' : 'grid-cols-2')">
+                                <template x-if="product?.can_see_cost">
+                                    <div class="bg-white rounded-xl p-2 border border-slate-200/80 shadow-2xs">
+                                        <div class="text-[9px] text-slate-400 font-semibold uppercase">Tu Costo Base</div>
+                                        <div class="text-xs sm:text-sm font-extrabold font-mono text-[#0F172A] mt-0.5" x-text="Number(product?.cost_price_bob || 0).toFixed(2) + ' BOB'"></div>
+                                    </div>
+                                </template>
                                 <div class="bg-white rounded-xl p-2 border border-slate-200/80 shadow-2xs">
-                                    <div class="text-[9px] text-slate-400 font-semibold uppercase">Costo Mayorista</div>
-                                    <div class="text-xs sm:text-sm font-extrabold font-mono text-[#0F172A] mt-0.5" x-text="Number(product?.cost_price_bob || 0).toFixed(2) + ' BOB'"></div>
-                                </div>
-                                <div class="bg-white rounded-xl p-2 border border-slate-200/80 shadow-2xs">
-                                    <div class="text-[9px] text-slate-400 font-semibold uppercase">Mín. Venta</div>
+                                    <div class="text-[9px] text-slate-400 font-semibold uppercase">Piso Mínimo</div>
                                     <div class="text-xs sm:text-sm font-extrabold font-mono text-slate-700 mt-0.5" x-text="Number(product?.min_price_bob || 0).toFixed(2) + ' BOB'"></div>
                                 </div>
+                                <template x-if="product?.max_price_bob != null">
+                                    <div class="bg-white rounded-xl p-2 border border-amber-200/90 shadow-2xs">
+                                        <div class="text-[9px] text-amber-600 font-semibold uppercase">Máx. Rec.</div>
+                                        <div class="text-xs sm:text-sm font-extrabold font-mono text-amber-800 mt-0.5" x-text="Number(product.max_price_bob).toFixed(2) + ' BOB'"></div>
+                                    </div>
+                                </template>
                                 <div class="bg-white rounded-xl p-2 border border-[#4F46E5]/20 shadow-2xs ring-1 ring-[#4F46E5]/10">
                                     <div class="text-[9px] text-[#4F46E5] font-semibold uppercase">Sugerido Tienda</div>
                                     <div class="text-xs sm:text-sm font-extrabold font-mono text-[#4F46E5] mt-0.5" x-text="Number(product?.suggested_price_bob || 0).toFixed(2) + ' BOB'"></div>
                                 </div>
                             </div>
-                            <div class="flex items-center justify-between pt-1.5 border-t border-slate-200/80 text-xs">
-                                <span class="text-slate-500 font-medium">Margen Neto Estimado:</span>
-                                <span class="font-extrabold font-mono text-emerald-600" x-text="'+' + Number(product?.margin_bob || 0).toFixed(2) + ' BOB (' + (product?.roi_percent || 0) + '% ROI)'"></span>
-                            </div>
+                            <template x-if="product?.can_see_cost">
+                                <div class="flex items-center justify-between pt-1.5 border-t border-slate-200/80 text-xs">
+                                    <span class="text-slate-500 font-medium">Margen Neto Estimado:</span>
+                                    <span class="font-extrabold font-mono text-emerald-600" x-text="'+' + Number(product?.margin_bob || 0).toFixed(2) + ' BOB (' + (product?.roi_percent || 0) + '% ROI)'"></span>
+                                </div>
+                            </template>
+                            <template x-if="!product?.can_see_cost">
+                                <div class="flex items-center justify-between pt-1.5 border-t border-slate-200/80 text-[11px] text-slate-500">
+                                    <span><i class="fa-solid fa-lock text-[#4F46E5] mr-1"></i>Costo base visible solo para Dropshippers y Proveedores.</span>
+                                </div>
+                            </template>
                         </div>
 
                         {{-- Selector Desplegable de Almacenes donde existe este producto --}}

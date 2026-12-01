@@ -3695,7 +3695,14 @@
                             Bs {{ number_format($product->cost_price_bob, 2) }}
                         </td>
                         <td class="py-3.5 px-5 font-mono font-bold text-[#0061f2]">
-                            Bs {{ number_format($product->suggested_price_bob, 2) }}
+                            <div>Bs {{ number_format($product->suggested_price_bob, 2) }}</div>
+                            <div class="text-[10px] font-sans font-semibold text-slate-500 mt-0.5">
+                                @if($product->max_price_bob !== null)
+                                    Rango: Bs {{ number_format($product->min_price_bob, 0) }} – {{ number_format($product->max_price_bob, 0) }}
+                                @else
+                                    Mín: Bs {{ number_format($product->min_price_bob, 0) }}
+                                @endif
+                            </div>
                         </td>
                         <td class="py-3.5 px-5 font-mono font-bold text-slate-900">
                             <div>{{ $product->warehouseInventories->sum('stock_available') }} uds</div>
@@ -4131,9 +4138,9 @@
 
                     <!-- COLUMNA DERECHA: Precios y Bodega -->
                     <div class="space-y-3">
-                        <div class="grid grid-cols-3 gap-2.5">
+                        <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
                             <div>
-                                <label class="block font-bold text-slate-700 mb-1 text-[11px]">Costo (BOB):</label>
+                                <label class="block font-bold text-slate-700 mb-1 text-[11px]">Costo Base (BOB):</label>
                                 <input type="number" step="0.5" x-model.number="form.cost_price_bob" required placeholder="120.00"
                                     class="w-full bg-slate-50 border border-slate-200 rounded-xl px-2.5 py-2 text-slate-800 text-xs font-mono font-bold focus:outline-none focus:border-emerald-500 focus:bg-white transition">
                                 <span class="text-[9px] text-slate-400 block mt-0.5">Cobro neto</span>
@@ -4142,13 +4149,19 @@
                                 <label class="block font-bold text-slate-700 mb-1 text-[11px]">Piso Mín. (BOB):</label>
                                 <input type="number" step="0.5" x-model.number="form.min_price_bob" required placeholder="150.00"
                                     class="w-full bg-slate-50 border border-slate-200 rounded-xl px-2.5 py-2 text-slate-800 text-xs font-mono focus:outline-none focus:border-emerald-500 focus:bg-white transition">
-                                <span class="text-[9px] text-slate-400 block mt-0.5">Piso venta</span>
+                                <span class="text-[9px] text-slate-400 block mt-0.5">Límite estricto</span>
                             </div>
                             <div>
                                 <label class="block font-bold text-slate-700 mb-1 text-[11px]">Sugerido (BOB):</label>
                                 <input type="number" step="0.5" x-model.number="form.suggested_price_bob" required placeholder="199.00"
                                     class="w-full bg-slate-50 border border-slate-200 rounded-xl px-2.5 py-2 text-[#0061f2] text-xs font-mono font-bold focus:outline-none focus:border-emerald-500 focus:bg-white transition">
                                 <span class="text-[9px] text-[#0061f2] block mt-0.5">Venta público</span>
+                            </div>
+                            <div>
+                                <label class="block font-bold text-amber-800 mb-1 text-[11px]">Máx. Rec. (BOB):</label>
+                                <input type="number" step="0.5" x-model="form.max_price_bob" placeholder="Opcional"
+                                    class="w-full bg-amber-50/40 border border-amber-200 rounded-xl px-2.5 py-2 text-amber-900 text-xs font-mono focus:outline-none focus:border-amber-500 focus:bg-white transition">
+                                <span class="text-[9px] text-amber-600 block mt-0.5">Alerta preventiva</span>
                             </div>
                         </div>
 
@@ -4983,6 +4996,7 @@ function proveedorDashboard() {
             cost_price_bob: 120,
             suggested_price_bob: 199,
             min_price_bob: 140,
+            max_price_bob: '',
             initial_warehouse_id: '{{ $warehouses->first()?->id ?? "" }}',
             initial_stock: 50,
             warehouse_assignments: [
@@ -5297,6 +5311,7 @@ function proveedorDashboard() {
                 cost_price_bob: 120,
                 suggested_price_bob: 199,
                 min_price_bob: 140,
+                max_price_bob: '',
                 initial_warehouse_id: this.warehousesList[0]?.id ?? '',
                 initial_stock: 50,
                 warehouse_assignments: [
@@ -5384,6 +5399,7 @@ function proveedorDashboard() {
                 cost_price_bob: parseFloat(product.cost_price_bob) || 0,
                 suggested_price_bob: parseFloat(product.suggested_price_bob) || 0,
                 min_price_bob: parseFloat(product.min_price_bob) || 0,
+                max_price_bob: product.max_price_bob !== null && product.max_price_bob !== undefined && product.max_price_bob !== '' ? parseFloat(product.max_price_bob) : '',
                 initial_warehouse_id: this.warehousesList[0]?.id ?? '',
                 initial_stock: 0,
                 is_cod_available: !!product.is_cod_available,
@@ -5498,6 +5514,13 @@ function proveedorDashboard() {
                 window.$toast('El precio mínimo no puede ser menor al costo mayorista.', 'warning', 'Validación de Precios');
                 return;
             }
+            if (this.form.max_price_bob !== '' && this.form.max_price_bob !== null && this.form.max_price_bob !== undefined) {
+                if (Number(this.form.max_price_bob) < Number(this.form.min_price_bob)) {
+                    this.productModalTab = 'general';
+                    window.$toast('El precio máximo recomendado no puede ser menor al precio mínimo.', 'warning', 'Validación de Precios');
+                    return;
+                }
+            }
 
             this.submitting = true;
             try {
@@ -5513,6 +5536,12 @@ function proveedorDashboard() {
 
                 for (const key in this.form) {
                     if (['specs', 'box_content', 'warranty_info', 'video_url', 'initial_warehouse_id', 'initial_stock', 'warehouse_assignments'].includes(key)) {
+                        continue;
+                    }
+                    if (key === 'max_price_bob' && (this.form[key] === '' || this.form[key] === null || this.form[key] === undefined)) {
+                        if (this.productModalMode === 'edit') {
+                            formData.append('max_price_bob', '');
+                        }
                         continue;
                     }
                     if (this.form[key] !== null && this.form[key] !== undefined && this.form[key] !== '') {

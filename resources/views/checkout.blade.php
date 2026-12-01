@@ -108,19 +108,19 @@
                                     </div>
 
                                     <div class="flex flex-wrap items-center gap-2 text-[11px]">
-                                        <!-- Costo -->
+                                        <!-- Costo Base -->
                                         <span class="inline-flex items-center gap-1 text-slate-600 bg-slate-100 px-2 py-0.5 rounded font-mono">
                                             <i class="fa-solid fa-tag text-slate-400 text-[10px]"></i>
-                                            Costo: <strong>Bs <span x-text="p.cost.toFixed(2)"></span></strong>
+                                            Tu Costo Base: <strong>Bs <span x-text="p.cost.toFixed(2)"></span></strong>
                                         </span>
                                         <!-- Precio Sugerido -->
                                         <span class="inline-flex items-center gap-1 text-blue-700 bg-blue-50 px-2 py-0.5 rounded font-mono font-bold">
                                             <i class="fa-solid fa-bolt text-amber-500 text-[10px]"></i>
                                             Sugerido: Bs <span x-text="p.suggested.toFixed(2)"></span>
                                         </span>
-                                        <!-- Precio Mínimo -->
+                                        <!-- Rango Mínimo - Máximo -->
                                         <span class="inline-flex items-center gap-1 text-slate-500 bg-slate-50 px-2 py-0.5 rounded font-mono">
-                                            Mín: Bs <span x-text="p.min_price.toFixed(2)"></span>
+                                            <span x-text="p.max_price > 0 ? ('Rango: Bs ' + p.min_price.toFixed(2) + ' – ' + p.max_price.toFixed(2)) : ('Mín: Bs ' + p.min_price.toFixed(2))"></span>
                                         </span>
                                         <!-- Stock -->
                                         <span class="inline-flex items-center gap-1 text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded font-bold">
@@ -156,7 +156,13 @@
                                     <span>•</span>
                                     <span><i class="fa-solid fa-boxes-stacked text-emerald-500 mr-1"></i>Stock verificado: <strong class="text-slate-700" x-text="selectedProduct.stock + ' uds'"></strong></span>
                                     <span>•</span>
-                                    <span><i class="fa-solid fa-money-bill text-slate-400 mr-1"></i>Costo: <strong class="text-slate-700 font-mono" x-text="'Bs ' + selectedProduct.cost.toFixed(2)"></strong></span>
+                                    <span><i class="fa-solid fa-money-bill text-slate-400 mr-1"></i>Tu Costo Base: <strong class="text-slate-700 font-mono" x-text="'Bs ' + selectedProduct.cost.toFixed(2)"></strong></span>
+                                    <template x-if="selectedProduct.max_price > 0">
+                                        <span class="contents">
+                                            <span>•</span>
+                                            <span><i class="fa-solid fa-arrows-left-right text-amber-500 mr-1"></i>Rango Rec.: <strong class="text-slate-700 font-mono" x-text="'Bs ' + selectedProduct.min_price.toFixed(2) + ' – ' + selectedProduct.max_price.toFixed(2)"></strong></span>
+                                        </span>
+                                    </template>
                                 </div>
                             </div>
                             <button type="button" @click="productSearchInput = ''; productDropdownOpen = true"
@@ -179,7 +185,10 @@
                                     Precio de Venta al Cliente (BOB)
                                 </label>
                                 <span class="text-[11px] text-slate-400" x-show="selectedProduct.min_price > 0">
-                                    Mínimo: <strong class="text-slate-600" x-text="'Bs ' + selectedProduct.min_price.toFixed(2)"></strong>
+                                    Mín: <strong class="text-slate-600" x-text="'Bs ' + selectedProduct.min_price.toFixed(2)"></strong>
+                                    <template x-if="selectedProduct.max_price > 0">
+                                        <span> • Máx rec.: <strong class="text-amber-700" x-text="'Bs ' + selectedProduct.max_price.toFixed(2)"></strong></span>
+                                    </template>
                                 </span>
                             </div>
 
@@ -194,11 +203,14 @@
                                     list="price-suggestions-list"
                                     @input="calcTotals()"
                                     class="w-full pl-9 pr-3 py-2.5 text-sm font-semibold rounded-xl border focus:outline-none focus:ring-2 transition"
-                                    :class="priceError ? 'border-red-300 bg-red-50/40 text-red-900 focus:ring-red-200 focus:border-red-500' : 'border-slate-200 bg-white text-slate-800 focus:ring-blue-500/20 focus:border-[#0061f2]'" />
+                                    :class="priceError ? 'border-red-300 bg-red-50/40 text-red-900 focus:ring-red-200 focus:border-red-500' : (priceMaxWarning ? 'border-amber-300 bg-amber-50/40 text-amber-950 focus:ring-amber-200 focus:border-amber-500' : 'border-slate-200 bg-white text-slate-800 focus:ring-blue-500/20 focus:border-[#0061f2]')" />
                                 
                                 <datalist id="price-suggestions-list">
                                     <option :value="selectedProduct.suggested" label="Precio Sugerido del Proveedor"></option>
                                     <option :value="selectedProduct.min_price" label="Precio Mínimo Permitido"></option>
+                                    <template x-if="selectedProduct.max_price > 0">
+                                        <option :value="selectedProduct.max_price" label="Precio Máximo Recomendado"></option>
+                                    </template>
                                     <option :value="+(selectedProduct.suggested * 1.1).toFixed(2)" label="Margen +10%"></option>
                                     <option :value="+(selectedProduct.suggested * 1.2).toFixed(2)" label="Margen +20%"></option>
                                 </datalist>
@@ -217,6 +229,13 @@
                                     :class="form.selling_price === selectedProduct.min_price ? 'bg-slate-700 text-white border-slate-700 shadow-2xs' : 'bg-slate-100 text-slate-700 border-slate-200 hover:bg-slate-200'">
                                     <i class="fa-solid fa-tag text-[9px] mr-1"></i>Mín: Bs <span x-text="selectedProduct.min_price.toFixed(0)"></span>
                                 </button>
+                                <template x-if="selectedProduct.max_price > 0">
+                                    <button type="button" @click="setPrice(selectedProduct.max_price)"
+                                        class="text-[11px] px-2 py-0.5 rounded-md font-medium transition cursor-pointer border"
+                                        :class="form.selling_price === selectedProduct.max_price ? 'bg-amber-600 text-white border-amber-600 shadow-2xs' : 'bg-amber-50 text-amber-800 border-amber-200 hover:bg-amber-100'">
+                                        <i class="fa-solid fa-arrow-up-right-dots text-[9px] mr-1"></i>Máx rec.: Bs <span x-text="selectedProduct.max_price.toFixed(0)"></span>
+                                    </button>
+                                </template>
                                 <button type="button" @click="setPrice(+(selectedProduct.suggested * 1.1).toFixed(2))"
                                     class="text-[11px] px-2 py-0.5 rounded-md font-medium bg-emerald-50 text-emerald-700 border border-emerald-200 hover:bg-emerald-100 transition cursor-pointer">
                                     +10%: Bs <span x-text="(selectedProduct.suggested * 1.1).toFixed(0)"></span>
@@ -227,12 +246,18 @@
                                 </button>
                             </div>
 
-                            <!-- Estado dinámico de ganancia / error -->
-                            <div class="mt-2 text-xs">
+                            <!-- Estado dinámico de ganancia / alerta preventiva / error -->
+                            <div class="mt-2 text-xs space-y-1.5">
                                 <template x-if="!priceError && form.selling_price > 0">
                                     <div class="flex items-center gap-1.5 text-emerald-700 bg-emerald-50/80 px-2.5 py-1.5 rounded-lg border border-emerald-200">
                                         <i class="fa-solid fa-circle-check text-emerald-600"></i>
                                         <span>Tu ganancia neta estimada: <strong class="font-mono" x-text="'Bs ' + profit.toFixed(2)"></strong> (<span x-text="profitMarginPercent()"></span>% margen)</span>
+                                    </div>
+                                </template>
+                                <template x-if="priceMaxWarning">
+                                    <div class="flex items-start gap-1.5 text-amber-800 bg-amber-50 px-2.5 py-1.5 rounded-lg border border-amber-200">
+                                        <i class="fa-solid fa-circle-exclamation text-amber-600 mt-0.5"></i>
+                                        <span><strong>Aviso preventivo:</strong> el precio ingresado (Bs <span x-text="Number(form.selling_price || 0).toFixed(2)"></span>) supera el máximo recomendado de Bs <span x-text="selectedProduct.max_price.toFixed(2)"></span>. Puedes crear el pedido, pero un sobreprecio elevado podría aumentar rechazos en entrega COD.</span>
                                     </div>
                                 </template>
                                 <template x-if="priceError">
@@ -719,12 +744,13 @@ function checkoutDemo() {
         result: null,
         errorMsg: null,
         priceError: false,
+        priceMaxWarning: false,
         productDropdownOpen: false,
         productSearchInput: '',
         apiToken: '{{ $currentApiToken ?? "" }}',
         catalogProducts: {{ Js::from($productsJson ?? []) }},
         availableWarehouses: [],
-        selectedProduct: { name: '', cost: 0, suggested: 0, min_price: 0, provider: '', stock: 0 },
+        selectedProduct: { name: '', cost: 0, suggested: 0, min_price: 0, max_price: null, provider: '', stock: 0 },
         totalAmount: 0,
         profit: 0,
         commission: 0,
@@ -783,6 +809,7 @@ function checkoutDemo() {
                 cost:      parseFloat(p.cost) || 0,
                 suggested: parseFloat(p.suggested) || 0,
                 min_price: parseFloat(p.min_price) || 0,
+                max_price: p.max_price !== null && p.max_price !== undefined ? (parseFloat(p.max_price) || null) : null,
                 provider:  p.provider || '',
                 stock:     parseInt(p.stock) || 0,
             };
@@ -826,8 +853,10 @@ function checkoutDemo() {
             const price    = parseFloat(this.form.selling_price) || 0;
             const cost     = this.selectedProduct.cost || 0;
             const minPrice = this.selectedProduct.min_price || 0;
+            const maxPrice = this.selectedProduct.max_price || 0;
 
             this.priceError = price < minPrice && minPrice > 0;
+            this.priceMaxWarning = !this.priceError && maxPrice > 0 && price > maxPrice;
             this.totalAmount = price * qty;
             this.commission  = this.totalAmount * 0.04;
             const freight   = 18;

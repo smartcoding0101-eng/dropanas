@@ -71,6 +71,7 @@ class CheckoutController extends Controller
                 'cost' => (float) $p->cost_price_bob,
                 'suggested' => (float) $p->suggested_price_bob,
                 'min_price' => (float) $p->min_price_bob,
+                'max_price' => $p->max_price_bob !== null ? (float) $p->max_price_bob : null,
                 'provider' => $providerName,
                 'stock' => (int) $pWarehouses->sum('stock'),
                 'warehouses' => $pWarehouses,

@@ -328,6 +328,8 @@ class ProductBulkImportService
                 $costPrice = (float) ($row['cost'] ?? 0);
                 $minPrice  = (float) ($row['min'] ?? $costPrice);
                 $sugPrice  = (float) ($row['suggested'] ?? $minPrice);
+                $rawMax    = $row['max'] ?? null;
+                $maxPrice  = ($rawMax !== null && (float) $rawMax > 0) ? (float) $rawMax : null;
 
                 if ($costPrice <= 0) {
                     $errors[] = "Fila #{$rowNumber} (SKU: {$sku}): El Costo Mayorista (BOB) debe ser mayor a 0.";
@@ -340,6 +342,10 @@ class ProductBulkImportService
 
                 if ($sugPrice < $minPrice) {
                     $sugPrice = $minPrice;
+                }
+
+                if ($maxPrice !== null && $maxPrice < $minPrice) {
+                    $maxPrice = max($sugPrice, $minPrice);
                 }
 
                 $weightKg = (float) ($row['weight'] ?? 0.5);
@@ -394,7 +400,7 @@ class ProductBulkImportService
 
                 if ($existingProduct) {
                     // Actualizar producto existente conservando su Código Interno
-                    $existingProduct->update([
+                    $updatePayload = [
                         'name'                => $name,
                         'category_id'         => $category->id,
                         'cost_price_bob'      => $costPrice,
@@ -404,7 +410,11 @@ class ProductBulkImportService
                         'is_cod_available'    => $isCodAvailable,
                         'description'         => !empty($description) ? $description : $existingProduct->description,
                         'status'              => 'published',
-                    ]);
+                    ];
+                    if ($maxPrice !== null) {
+                        $updatePayload['max_price_bob'] = $maxPrice;
+                    }
+                    $existingProduct->update($updatePayload);
 
                     $product = $existingProduct;
                     $action = 'actualizado';
@@ -425,6 +435,7 @@ class ProductBulkImportService
                         'description'         => $description,
                         'cost_price_bob'      => $costPrice,
                         'min_price_bob'       => $minPrice,
+                        'max_price_bob'       => $maxPrice,
                         'suggested_price_bob' => $sugPrice,
                         'weight_kg'           => $weightKg,
                         'status'              => 'published',
@@ -636,6 +647,8 @@ class ProductBulkImportService
                 $map['cost'] = $colKey;
             } elseif (Str::contains($clean, ['piso', 'minimo', 'precio-min'])) {
                 $map['min'] = $colKey;
+            } elseif (Str::contains($clean, ['maximo', 'techo', 'precio-max', 'max-price'])) {
+                $map['max'] = $colKey;
             } elseif (Str::contains($clean, ['sugerido', 'venta', 'suggested'])) {
                 $map['suggested'] = $colKey;
             } elseif (Str::contains($clean, ['peso', 'weight', 'kg'])) {
@@ -689,6 +702,7 @@ class ProductBulkImportService
             'category'    => $get('category'),
             'cost'        => $cleanNumber($get('cost')),
             'min'         => $cleanNumber($get('min')),
+            'max'         => $get('max') !== '' ? $cleanNumber($get('max')) : null,
             'suggested'   => $cleanNumber($get('suggested')),
             'weight'      => $cleanNumber($get('weight')),
             'warehouse'   => $get('warehouse'),

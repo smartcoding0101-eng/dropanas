@@ -66,6 +66,11 @@ class ProductController extends Controller
 
         $products = $query->paginate($request->input('per_page', 15));
 
+        $authUser = $request->user('sanctum') ?? $request->user();
+        if (!$this->canSeeWholesaleCost($authUser)) {
+            $products->getCollection()->each->makeHidden(['cost_price_bob']);
+        }
+
         return response()->json([
             'status' => 'success',
             'data' => $products,
@@ -75,15 +80,28 @@ class ProductController extends Controller
     /**
      * Detalle de un producto con desglose de inventario por bodega.
      */
-    public function show(string $id): JsonResponse
+    public function show(Request $request, string $id): JsonResponse
     {
         $product = Product::with(['category', 'provider:id,name,company_or_store_name', 'warehouseInventories.warehouse'])
             ->findOrFail($id);
+
+        $authUser = $request->user('sanctum') ?? $request->user();
+        if (!$this->canSeeWholesaleCost($authUser)) {
+            $product->makeHidden(['cost_price_bob']);
+        }
 
         return response()->json([
             'status' => 'success',
             'data' => $product,
         ]);
+    }
+
+    /**
+     * Solo dropshippers, proveedores y administradores autenticados pueden ver el precio base/costo mayorista.
+     */
+    private function canSeeWholesaleCost(?\App\Models\User $user): bool
+    {
+        return $user !== null && in_array($user->role, ['dropshipper', 'provider', 'tenant_admin', 'admin', 'superadmin'], true);
     }
 
     /**
@@ -112,6 +130,11 @@ class ProductController extends Controller
             $request->merge(['warehouse_assignments' => is_array($decodedAssignments) ? $decodedAssignments : []]);
         }
 
+        // Normalizar max_price_bob vacío a null (FormData envía cadena vacía)
+        if ($request->has('max_price_bob') && trim((string) $request->input('max_price_bob')) === '') {
+            $request->merge(['max_price_bob' => null]);
+        }
+
         $tenantId = $user->tenant_id ?? \App\Models\Tenant::value('id');
 
         $validated = $request->validate([
@@ -127,6 +150,7 @@ class ProductController extends Controller
             'cost_price_bob' => 'required|numeric|min:1',
             'suggested_price_bob' => 'required|numeric|gt:cost_price_bob',
             'min_price_bob' => 'required|numeric|gte:cost_price_bob',
+            'max_price_bob' => 'nullable|numeric|gte:min_price_bob',
             'weight_kg' => 'nullable|numeric|min:0.01',
             'images' => 'nullable|array',
             'image' => 'nullable|image|mimes:jpeg,png,jpg,webp,gif|max:5120',
@@ -143,6 +167,7 @@ class ProductController extends Controller
             'attributes' => 'nullable',
         ], [
             'sku.unique' => 'Ya existe un producto con este SKU en el catálogo. Para distribuirlo en otros almacenes sin duplicar imágenes, usa la opción "Asignar Almacenes" sobre el producto existente.',
+            'max_price_bob.gte' => 'El precio máximo recomendado no puede ser menor al precio mínimo de venta.',
         ]);
 
         // Normalizar attributes en caso de que llegue como JSON string desde multipart FormData
@@ -297,6 +322,10 @@ class ProductController extends Controller
             ]);
         }
 
+        if ($request->has('max_price_bob') && trim((string) $request->input('max_price_bob')) === '') {
+            $request->merge(['max_price_bob' => null]);
+        }
+
         $validated = $request->validate([
             'category_id' => 'required|exists:categories,id',
             'name' => 'required|string|max:200',
@@ -310,6 +339,7 @@ class ProductController extends Controller
             'cost_price_bob' => 'required|numeric|min:1',
             'suggested_price_bob' => 'required|numeric|gt:cost_price_bob',
             'min_price_bob' => 'required|numeric|gte:cost_price_bob',
+            'max_price_bob' => 'nullable|numeric|gte:min_price_bob',
             'weight_kg' => 'nullable|numeric|min:0.01',
             'status' => 'nullable|in:published,draft,archived',
             'images' => 'nullable|array',
@@ -317,6 +347,8 @@ class ProductController extends Controller
             'image_url' => 'nullable|string|max:500',
             'is_cod_available' => 'nullable|boolean',
             'attributes' => 'nullable',
+        ], [
+            'max_price_bob.gte' => 'El precio máximo recomendado no puede ser menor al precio mínimo de venta.',
         ]);
 
         if (isset($validated['name']) && $product->name !== $validated['name']) {

@@ -4,6 +4,8 @@
 
 @section('content')
 @php
+    $canSeeWholesaleCost = auth()->check() && in_array(auth()->user()->role, ['dropshipper', 'provider', 'tenant_admin', 'admin', 'superadmin'], true);
+
     $warehousesListJson = ($warehouses ?? collect())->map(fn ($wh) => [
         'id'         => (string) $wh->id,
         'name'       => $wh->name,
@@ -19,7 +21,7 @@
         'key'   => mb_strtolower($dept),
     ])->values();
 
-    $catalogProductsJson = $products->map(function ($p) {
+    $catalogProductsJson = $products->map(function ($p) use ($canSeeWholesaleCost) {
         $stockByWh = [];
         $whIds = [];
         $deptKeys = [];
@@ -54,6 +56,7 @@
         $cost   = (float) $p->cost_price_bob;
         $sug    = (float) $p->suggested_price_bob;
         $min    = (float) $p->min_price_bob;
+        $max    = $p->max_price_bob !== null ? (float) $p->max_price_bob : null;
         $margin = $sug - $cost;
         $roi    = $cost > 0 ? round(($margin / $cost) * 100) : 0;
 
@@ -66,11 +69,13 @@
             'internal_code'       => $p->internal_code ?? '',
             'internal_code_lower' => mb_strtolower($p->internal_code ?? ''),
             'description'         => $p->description ?? 'Producto verificado para distribución nacional con garantía y cobro contra entrega (COD).',
-            'cost_price_bob'      => $cost,
+            'can_see_cost'        => $canSeeWholesaleCost,
+            'cost_price_bob'      => $canSeeWholesaleCost ? $cost : null,
             'suggested_price_bob' => $sug,
             'min_price_bob'       => $min,
-            'margin_bob'          => $margin,
-            'roi_percent'         => $roi,
+            'max_price_bob'       => $max,
+            'margin_bob'          => $canSeeWholesaleCost ? $margin : null,
+            'roi_percent'         => $canSeeWholesaleCost ? $roi : null,
             'weight_kg'           => (float) ($p->weight_kg ?? 0.5),
             'is_cod_available'    => (bool) $p->is_cod_available,
             'images'              => !empty($p->images) && is_array($p->images) ? array_values($p->images) : [],
@@ -458,9 +463,11 @@
                                 {{ $product->name }}
                             </h3>
                         </div>
-                        <span class="shrink-0 px-2 py-0.5 rounded-md bg-emerald-50 border border-emerald-200 text-emerald-700 font-mono font-extrabold text-[10px]" title="Retorno estimado sobre costo mayorista">
-                            +{{ $roiPercent }}% ROI
-                        </span>
+                        @if($canSeeWholesaleCost)
+                            <span class="shrink-0 px-2 py-0.5 rounded-md bg-emerald-50 border border-emerald-200 text-emerald-700 font-mono font-extrabold text-[10px]" title="Retorno estimado sobre tu costo base">
+                                +{{ $roiPercent }}% ROI
+                            </span>
+                        @endif
                     </div>
 
                     <p class="text-xs text-slate-500 line-clamp-2 leading-relaxed">
@@ -469,18 +476,31 @@
 
                     <!-- Precios & Desglose en BOB -->
                     <div class="bg-slate-50 p-4 rounded-xl border border-slate-200/80 space-y-2 text-xs">
+                        @if($canSeeWholesaleCost)
+                            <div class="flex justify-between items-center text-slate-500">
+                                <span>Tu Costo Base (Proveedor):</span>
+                                <span class="font-bold text-[#0F172A] font-mono">{{ number_format($product->cost_price_bob, 2) }} BOB</span>
+                            </div>
+                        @endif
                         <div class="flex justify-between items-center text-slate-500">
-                            <span>Costo Mayorista:</span>
-                            <span class="font-bold text-[#0F172A] font-mono">{{ number_format($product->cost_price_bob, 2) }} BOB</span>
-                        </div>
-                        <div class="flex justify-between items-center text-slate-500">
-                            <span>Precio Mínimo de Venta:</span>
-                            <span class="font-bold text-slate-700 font-mono">{{ number_format($product->min_price_bob, 2) }} BOB</span>
+                            @if($product->max_price_bob !== null)
+                                <span>Rango de Venta (Mín – Máx):</span>
+                                <span class="font-bold text-slate-700 font-mono">{{ number_format($product->min_price_bob, 2) }} – {{ number_format($product->max_price_bob, 2) }} BOB</span>
+                            @else
+                                <span>Precio Mínimo de Venta:</span>
+                                <span class="font-bold text-slate-700 font-mono">{{ number_format($product->min_price_bob, 2) }} BOB</span>
+                            @endif
                         </div>
                         <div class="flex justify-between items-center pt-2 border-t border-slate-200 text-[#4F46E5] font-bold">
                             <span>Precio Sugerido Tienda:</span>
                             <span class="text-base font-extrabold font-mono text-[#0F172A]">{{ number_format($product->suggested_price_bob, 2) }} BOB</span>
                         </div>
+                        @if(!$canSeeWholesaleCost)
+                            <div class="pt-1 text-[10px] text-slate-500 flex items-center gap-1">
+                                <i class="fa-solid fa-lock text-[#4F46E5]"></i>
+                                <span>Costo base y ganancia exclusivos para Dropshippers verificados.</span>
+                            </div>
+                        @endif
                     </div>
 
                     <!-- Existencias Multi-Almacén en Lista Desplegable Directa -->
@@ -531,12 +551,21 @@
 
                 <!-- Footer de Acción Directa con Deep-Link product_id (+ warehouse_id si está filtrado) -->
                 <div class="p-4 bg-slate-50 border-t border-slate-200 flex items-center justify-between gap-2">
-                    <div>
-                        <div class="text-[10px] text-slate-400 uppercase font-bold">Ganancia Estimada</div>
-                        <div class="text-sm font-extrabold font-mono text-emerald-600">
-                            +{{ number_format($netMargin, 2) }} BOB
+                    @if($canSeeWholesaleCost)
+                        <div>
+                            <div class="text-[10px] text-slate-400 uppercase font-bold">Ganancia Estimada</div>
+                            <div class="text-sm font-extrabold font-mono text-emerald-600">
+                                +{{ number_format($netMargin, 2) }} BOB
+                            </div>
                         </div>
-                    </div>
+                    @else
+                        <div>
+                            <div class="text-[10px] text-slate-400 uppercase font-bold">Precio Referencial</div>
+                            <div class="text-sm font-extrabold font-mono text-[#0F172A]">
+                                {{ number_format($product->suggested_price_bob, 2) }} BOB
+                            </div>
+                        </div>
+                    @endif
 
                     <div class="flex items-center gap-1.5">
                         @if(auth()->check() && (auth()->user()->isTenantAdmin() || auth()->user()->isSuperAdmin() || (auth()->user()->isProvider() && (string) auth()->id() === (string) $product->provider_id)))
