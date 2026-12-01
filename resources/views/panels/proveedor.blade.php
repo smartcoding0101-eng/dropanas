@@ -918,8 +918,8 @@
                             placeholder="Buscar por nombre, SKU o código..."
                             class="w-full pl-8 pr-3 py-2.5 text-xs rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-indigo-300">
                     </div>
-                    <!-- Filtros de visibilidad -->
-                    <div class="flex items-center gap-2">
+                    <!-- Filtros de visibilidad + Botón Asignar Producto Existente -->
+                    <div class="flex items-center gap-2 flex-wrap">
                         <label class="flex items-center gap-1.5 text-xs text-slate-600 cursor-pointer">
                             <input type="checkbox" x-model="filterVisiblePublic" @change="loadProducts()" class="rounded accent-indigo-600">
                             <i class="fa-solid fa-eye text-slate-400"></i> Solo públicos
@@ -928,6 +928,50 @@
                             <input type="checkbox" x-model="filterVisibleSellers" @change="loadProducts()" class="rounded accent-emerald-600">
                             <i class="fa-solid fa-store text-slate-400"></i> Solo vendedores
                         </label>
+                        <button type="button" x-show="selectedWarehouseId" @click="assignExistingOpen = !assignExistingOpen"
+                            class="px-3 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-xs flex items-center gap-1.5 cursor-pointer transition">
+                            <i class="fa-solid fa-link"></i>
+                            <span>Asignar Producto Existente</span>
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Panel Rápido: Asignar Producto Existente a este Almacén (sin duplicar imagen ni producto) -->
+                <div x-show="assignExistingOpen && selectedWarehouseId" x-cloak x-transition
+                    class="p-4 rounded-2xl bg-emerald-50/70 border border-emerald-200 space-y-3 text-xs">
+                    <div class="flex items-center justify-between">
+                        <div class="font-bold text-emerald-950 flex items-center gap-2">
+                            <i class="fa-solid fa-boxes-packing text-emerald-600"></i>
+                            <span>Vincular Producto Ya Creado a este Almacén (sin duplicar ficha ni imágenes)</span>
+                        </div>
+                        <button type="button" @click="assignExistingOpen = false" class="text-emerald-700 hover:text-emerald-900 cursor-pointer">
+                            <i class="fa-solid fa-xmark"></i>
+                        </button>
+                    </div>
+                    <div class="grid grid-cols-1 sm:grid-cols-12 gap-2.5 items-end">
+                        <div class="sm:col-span-6">
+                            <label class="block text-[11px] font-bold text-slate-700 mb-1">Seleccionar Producto Existente:</label>
+                            <select x-model="assignExistingForm.product_id"
+                                class="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs font-semibold text-slate-800 focus:outline-none focus:border-emerald-500">
+                                <option value="">— Elige un producto de tu catálogo —</option>
+                                <template x-for="p in allAvailableProducts" :key="p.id">
+                                    <option :value="p.id" x-text="p.name + ' (SKU: ' + p.sku + ')'"></option>
+                                </template>
+                            </select>
+                        </div>
+                        <div class="sm:col-span-3">
+                            <label class="block text-[11px] font-bold text-slate-700 mb-1">Stock Inicial (Uds):</label>
+                            <input type="number" min="0" x-model.number="assignExistingForm.stock"
+                                class="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs font-mono font-bold text-slate-900 focus:outline-none focus:border-emerald-500">
+                        </div>
+                        <div class="sm:col-span-3">
+                            <button type="button" @click="submitAssignExistingProduct()" :disabled="assignExistingSubmitting || !assignExistingForm.product_id"
+                                class="w-full py-2 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs shadow-xs flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50 transition">
+                                <i class="fa-solid fa-check" x-show="!assignExistingSubmitting"></i>
+                                <i class="fa-solid fa-spinner fa-spin" x-show="assignExistingSubmitting"></i>
+                                <span x-text="assignExistingSubmitting ? 'Asignando...' : 'Asignar al Almacén'"></span>
+                            </button>
+                        </div>
                     </div>
                 </div>
 
@@ -3654,7 +3698,24 @@
                             Bs {{ number_format($product->suggested_price_bob, 2) }}
                         </td>
                         <td class="py-3.5 px-5 font-mono font-bold text-slate-900">
-                            {{ $product->warehouseInventories->sum('stock_available') }} uds
+                            <div>{{ $product->warehouseInventories->sum('stock_available') }} uds</div>
+                            <div class="mt-1.5">
+                                @if($product->warehouseInventories->isNotEmpty())
+                                    <select aria-label="Almacenes de {{ $product->name }}"
+                                        class="w-full max-w-[220px] font-sans text-[11px] font-semibold bg-slate-50 hover:bg-white border border-slate-200 rounded-lg px-2 py-1 text-slate-700 focus:outline-none focus:border-indigo-500 cursor-pointer transition">
+                                        <option value="">
+                                            Ver {{ $product->warehouseInventories->count() }} {{ $product->warehouseInventories->count() === 1 ? 'almacén' : 'almacenes' }} asignados
+                                        </option>
+                                        @foreach($product->warehouseInventories as $inv)
+                                            <option value="{{ $inv->warehouse_id }}">
+                                                {{ $inv->warehouse?->name ?? 'Bodega' }} ({{ $inv->warehouse?->department ?? $inv->warehouse?->code ?? 'BOD' }}) — {{ (int) $inv->stock_available }} uds
+                                            </option>
+                                        @endforeach
+                                    </select>
+                                @else
+                                    <span class="text-[10px] font-sans text-amber-600 font-semibold">Sin almacén asignado</span>
+                                @endif
+                            </div>
                         </td>
                         <td class="py-3.5 px-5">
                             @if($product->status === 'published')
@@ -3668,7 +3729,13 @@
                             @endif
                         </td>
                         <td class="py-3.5 px-5">
-                            <div class="flex items-center justify-end gap-1.5">
+                            <div class="flex items-center justify-end gap-1.5 flex-wrap">
+                                <button type="button"
+                                    @click="$dispatch('open-product-warehouses-modal', { productId: '{{ $product->id }}' })"
+                                    class="px-2.5 py-1.5 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 text-[11px] font-bold transition cursor-pointer inline-flex items-center gap-1"
+                                    title="Asignar o reasignar almacenes sin duplicar el producto ni sus imágenes">
+                                    <i class="fa-solid fa-warehouse"></i> Almacenes
+                                </button>
                                 <button type="button"
                                     @click="openEditProductModal('{{ $product->id }}')"
                                     class="px-2.5 py-1.5 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-[#4F46E5] border border-indigo-200 text-[11px] font-bold transition cursor-pointer inline-flex items-center gap-1"
@@ -4085,38 +4152,53 @@
                             </div>
                         </div>
 
-                        <!-- Asignación Inicial de Inventario Físico (100% Reactiva en Vivo) -->
-                        <div class="p-3 bg-slate-50 border border-slate-200 rounded-2xl space-y-2"
+                        <!-- Asignación Multi-Almacén de Inventario Físico (1 Producto -> N Almacenes, 1 sola imagen) -->
+                        <div class="p-3 bg-slate-50 border border-slate-200 rounded-2xl space-y-2.5"
                             x-show="productModalMode === 'create'">
-                            <div class="font-bold text-slate-900 flex items-center justify-between">
+                            <div class="font-bold text-slate-900 flex items-center justify-between gap-2">
                                 <span class="flex items-center gap-1.5 text-[11px]">
                                     <i class="fa-solid fa-warehouse text-[#0061f2]"></i>
-                                    Asignación Inicial de Inventario Físico
+                                    Asignación Multi-Almacén (sin duplicar imágenes)
                                 </span>
-                                <span class="text-[9px] bg-emerald-100 text-emerald-950 font-bold px-2 py-0.5 rounded-full">Kardex Auto</span>
+                                <button type="button" @click="addWarehouseAssignmentRow()"
+                                    x-show="warehousesList.length > form.warehouse_assignments.length"
+                                    class="text-[10px] bg-indigo-100 hover:bg-indigo-200 text-indigo-800 font-bold px-2 py-0.5 rounded-full cursor-pointer transition">
+                                    <i class="fa-solid fa-plus mr-0.5"></i> Añadir Almacén
+                                </button>
                             </div>
-                            <div class="grid grid-cols-2 gap-2.5">
-                                <div>
-                                    <label class="block font-medium text-slate-600 mb-1 text-[10px]">Bodega de Ingreso:</label>
-                                    <select x-model="form.initial_warehouse_id"
-                                        class="w-full bg-white border border-slate-200 rounded-xl px-2.5 py-1.5 text-slate-800 text-xs focus:outline-none focus:border-emerald-500">
-                                        <option value="">Sin inventario inicial</option>
-                                        <template x-for="wh in warehousesList" :key="wh.id">
-                                            <option :value="wh.id" x-text="wh.name + ' (' + (wh.city || wh.department || '') + ')'"></option>
-                                        </template>
-                                    </select>
-                                    <template x-if="warehousesList.length === 0">
-                                        <p class="text-[10px] text-amber-600 mt-1 font-semibold flex items-center gap-1">
-                                            <i class="fa-solid fa-triangle-exclamation"></i> No tienes bodegas creadas aún.
-                                        </p>
-                                    </template>
-                                </div>
-                                <div>
-                                    <label class="block font-medium text-slate-600 mb-1 text-[10px]">Cantidad Inicial (Uds):</label>
-                                    <input type="number" x-model.number="form.initial_stock" placeholder="50" min="0"
-                                        class="w-full bg-white border border-slate-200 rounded-xl px-2.5 py-1.5 text-slate-800 text-xs font-mono focus:outline-none focus:border-emerald-500">
-                                </div>
+
+                            <div class="space-y-2 max-h-36 overflow-y-auto pr-1">
+                                <template x-for="(assignRow, idx) in form.warehouse_assignments" :key="idx">
+                                    <div class="grid grid-cols-12 gap-2 items-center">
+                                        <div class="col-span-7">
+                                            <select x-model="assignRow.warehouse_id"
+                                                class="w-full bg-white border border-slate-200 rounded-xl px-2.5 py-1.5 text-slate-800 text-xs focus:outline-none focus:border-emerald-500">
+                                                <option value="">Sin inventario inicial</option>
+                                                <template x-for="wh in warehousesList" :key="wh.id">
+                                                    <option :value="wh.id" x-text="wh.name + ' (' + (wh.city || wh.department || '') + ')' + (wh.is_central ? ' [Central]' : '')"></option>
+                                                </template>
+                                            </select>
+                                        </div>
+                                        <div class="col-span-4">
+                                            <input type="number" x-model.number="assignRow.stock" placeholder="50" min="0"
+                                                class="w-full bg-white border border-slate-200 rounded-xl px-2.5 py-1.5 text-slate-800 text-xs font-mono focus:outline-none focus:border-emerald-500">
+                                        </div>
+                                        <div class="col-span-1 text-right">
+                                            <button type="button" x-show="form.warehouse_assignments.length > 1"
+                                                @click="form.warehouse_assignments.splice(idx, 1)"
+                                                class="text-rose-500 hover:text-rose-700 cursor-pointer p-1" title="Quitar almacén">
+                                                <i class="fa-solid fa-trash-can text-[11px]"></i>
+                                            </button>
+                                        </div>
+                                    </div>
+                                </template>
                             </div>
+
+                            <template x-if="warehousesList.length === 0">
+                                <p class="text-[10px] text-amber-600 font-semibold flex items-center gap-1">
+                                    <i class="fa-solid fa-triangle-exclamation"></i> No tienes bodegas creadas aún.
+                                </p>
+                            </template>
                         </div>
 
                         <!-- Indicador COD -->
@@ -4903,6 +4985,9 @@ function proveedorDashboard() {
             min_price_bob: 140,
             initial_warehouse_id: '{{ $warehouses->first()?->id ?? "" }}',
             initial_stock: 50,
+            warehouse_assignments: [
+                { warehouse_id: '{{ $warehouses->first()?->id ?? "" }}', stock: 50 }
+            ],
             is_cod_available: true,
             image_url: '',
             box_content: '',
@@ -5214,6 +5299,9 @@ function proveedorDashboard() {
                 min_price_bob: 140,
                 initial_warehouse_id: this.warehousesList[0]?.id ?? '',
                 initial_stock: 50,
+                warehouse_assignments: [
+                    { warehouse_id: this.warehousesList[0]?.id ?? '', stock: 50 }
+                ],
                 is_cod_available: true,
                 image_url: '',
                 box_content: '',
@@ -5354,6 +5442,15 @@ function proveedorDashboard() {
             }
         },
 
+        addWarehouseAssignmentRow() {
+            const usedIds = (this.form.warehouse_assignments || []).map(r => String(r.warehouse_id));
+            const nextWh = this.warehousesList.find(w => !usedIds.includes(String(w.id)));
+            this.form.warehouse_assignments.push({
+                warehouse_id: nextWh ? String(nextWh.id) : '',
+                stock: 0
+            });
+        },
+
         handleWarehousesUpdated(warehouses) {
             this.warehousesList = Array.isArray(warehouses) ? warehouses : [];
             if (!this.warehousesList.find(w => w.id === this.form.initial_warehouse_id)) {
@@ -5415,14 +5512,8 @@ function proveedorDashboard() {
                 }
 
                 for (const key in this.form) {
-                    if (['specs', 'box_content', 'warranty_info', 'video_url', 'initial_warehouse_id', 'initial_stock'].includes(key)) {
-                        // initial_warehouse_id e initial_stock solo en creación
-                        if (['initial_warehouse_id', 'initial_stock'].includes(key) && this.productModalMode === 'edit') {
-                            continue;
-                        }
-                        if (['specs', 'box_content', 'warranty_info', 'video_url'].includes(key)) {
-                            continue;
-                        }
+                    if (['specs', 'box_content', 'warranty_info', 'video_url', 'initial_warehouse_id', 'initial_stock', 'warehouse_assignments'].includes(key)) {
+                        continue;
                     }
                     if (this.form[key] !== null && this.form[key] !== undefined && this.form[key] !== '') {
                         if (typeof this.form[key] === 'boolean') {
@@ -5430,6 +5521,19 @@ function proveedorDashboard() {
                         } else {
                             formData.append(key, this.form[key]);
                         }
+                    }
+                }
+
+                // Enviar asignaciones multi-almacén solo en creación
+                if (this.productModalMode === 'create') {
+                    const cleanAssignments = (this.form.warehouse_assignments || [])
+                        .filter(a => a.warehouse_id)
+                        .map(a => ({
+                            warehouse_id: a.warehouse_id,
+                            stock: Math.max(0, parseInt(a.stock, 10) || 0)
+                        }));
+                    if (cleanAssignments.length > 0) {
+                        formData.append('warehouse_assignments', JSON.stringify(cleanAssignments));
                     }
                 }
 
@@ -5806,6 +5910,9 @@ function almacenModule() {
         filterVisibleSellers: false,
         selectedInventoryIds: [],
         productPagination: null,
+        assignExistingOpen: false,
+        assignExistingSubmitting: false,
+        assignExistingForm: { product_id: '', stock: 10 },
 
         // ---- RESERVAS ----
         reserveList: [],
@@ -6016,6 +6123,44 @@ function almacenModule() {
                     this.showAlmToast(data.message || 'Error al cambiar visibilidad.', 'error');
                 }
             } catch { this.showAlmToast('Error de comunicación.', 'error'); }
+        },
+
+        async submitAssignExistingProduct() {
+            if (!this.selectedWarehouseId || !this.assignExistingForm.product_id) {
+                this.showAlmToast('Selecciona un producto y un almacén.', 'error');
+                return;
+            }
+            this.assignExistingSubmitting = true;
+            try {
+                const res = await fetch(`/warehouses/${this.selectedWarehouseId}/products/assign`, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'Accept': 'application/json',
+                        'X-CSRF-TOKEN': this.csrf()
+                    },
+                    body: JSON.stringify({
+                        items: [{
+                            product_id: this.assignExistingForm.product_id,
+                            stock: Math.max(0, parseInt(this.assignExistingForm.stock, 10) || 0)
+                        }]
+                    })
+                });
+                const data = await res.json();
+                if (res.ok && data.status === 'success') {
+                    this.showAlmToast(data.message, 'success');
+                    this.assignExistingForm = { product_id: '', stock: 10 };
+                    this.assignExistingOpen = false;
+                    await this.loadProducts();
+                    await this.loadWarehouses();
+                } else {
+                    this.showAlmToast(data.message || 'No se pudo asignar el producto.', 'error');
+                }
+            } catch {
+                this.showAlmToast('Error de conexión al asignar producto.', 'error');
+            } finally {
+                this.assignExistingSubmitting = false;
+            }
         },
 
         // Toggle en lote (null = no cambiar ese campo)
@@ -6474,6 +6619,8 @@ function networkModule() {
     };
 }
 </script>
+
+<x-product-warehouse-manager-modal />
 @endsection
 
 

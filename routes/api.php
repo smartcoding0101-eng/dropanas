@@ -144,6 +144,10 @@ Route::prefix('v1')->middleware('auth:sanctum')->group(function () {
     // Publicación de productos y CRUD de Categorías (Proveedores / Admin)
     Route::get('/products/template/download', [ProductController::class, 'downloadTemplate']);
     Route::post('/products/bulk-upload', [ProductController::class, 'bulkUpload']);
+    Route::get('/products/{id}/warehouses', [ProductController::class, 'warehouses']);
+    Route::post('/products/{id}/warehouses/sync', [ProductController::class, 'syncWarehouses']);
+    Route::post('/products/{id}/warehouses/reassign', [ProductController::class, 'reassignWarehouse']);
+    Route::delete('/products/{id}/warehouses/{warehouseId}', [ProductController::class, 'detachWarehouse']);
     Route::post('/products', [ProductController::class, 'store']);
     Route::match(['put', 'patch', 'post'], '/products/{id}', [ProductController::class, 'update']);
     Route::delete('/products/{id}', [ProductController::class, 'destroy']);

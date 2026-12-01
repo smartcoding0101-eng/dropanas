@@ -732,7 +732,7 @@ function checkoutDemo() {
             product_id: '{{ $selectedProduct?->id ?? ($products->first()?->id ?? "") }}',
             quantity: 1,
             selling_price: {{ $selectedProduct?->suggested_price_bob ?? ($products->first()?->suggested_price_bob ?? 0) }},
-            warehouse_id: '{{ $warehouses->first()?->id ?? "" }}',
+            warehouse_id: '{{ $selectedWarehouseId ?? ($warehouses->first()?->id ?? "") }}',
             carrier_code: '{{ $carriers->first()?->code ?? "dex_bolivia" }}',
             customer_name: '',
             customer_phone: '',

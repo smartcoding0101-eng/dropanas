@@ -44,14 +44,46 @@ Route::get('/products/template/download', [\App\Http\Controllers\Api\ProductCont
 // =========================================================================
 Route::middleware(['auth'])->group(function () {
 
-    // Catálogo Mayorista de Productos (Megabodega Nacional)
-    Route::get('/catalogo', function () {
-        $products = Product::with(['category', 'provider', 'warehouseInventories.warehouse'])
-            ->where('status', 'published')
-            ->where('is_cod_available', true)
+    // Catálogo Mayorista de Productos (Megabodega Nacional — 1 producto único con stock en N almacenes)
+    Route::get('/catalogo', function (\Illuminate\Http\Request $request) {
+        $authUser = $request->user();
+        $isAdmin = $authUser && ($authUser->isTenantAdmin() || $authUser->isSuperAdmin());
+        $visibilityCol = ($authUser && $authUser->role === 'dropshipper') ? 'visible_sellers' : 'visible_public';
+
+        $products = Product::with([
+                'category',
+                'provider',
+                'warehouseInventories' => function ($q) use ($isAdmin, $visibilityCol) {
+                    $q->whereHas('warehouse', fn ($wq) => $wq->where('is_active', true));
+                    if (!$isAdmin) {
+                        $q->where($visibilityCol, true);
+                    }
+                    $q->with('warehouse')->orderByDesc('stock_available');
+                },
+            ])
+            ->visibleInCatalog($authUser)
+            ->latest()
             ->get();
-        $categories = \App\Models\Category::withCount('products')->orderBy('name')->get();
-        return view('catalog', compact('products', 'categories'));
+
+        $categories = \App\Models\Category::withCount([
+                'products' => fn ($q) => $q->where('status', 'published')->where('is_cod_available', true),
+            ])
+            ->orderBy('name')
+            ->get();
+
+        $warehouses = \App\Models\Warehouse::where('is_active', true)
+            ->orderBy('department')
+            ->orderBy('name')
+            ->get(['id', 'name', 'code', 'department', 'city', 'provider_id']);
+
+        $departments = $warehouses
+            ->pluck('department')
+            ->filter()
+            ->unique()
+            ->sort()
+            ->values();
+
+        return view('catalog', compact('products', 'categories', 'warehouses', 'departments'));
     })->name('catalog');
 
     // =========================================================================
@@ -65,6 +97,7 @@ Route::middleware(['auth'])->group(function () {
 
         // Productos e inventario del almacén
         Route::get('/{id}/products',                                [\App\Http\Controllers\Web\WarehouseController::class, 'products'])            ->name('products');
+        Route::post('/{id}/products/assign',                        [\App\Http\Controllers\Web\WarehouseController::class, 'assignProducts'])      ->name('products.assign');
 
         // Visibilidad por almacén (individual y lote)
         Route::patch('/{warehouseId}/products/{inventoryId}/visibility', [\App\Http\Controllers\Web\WarehouseController::class, 'toggleVisibility'])  ->name('visibility');
@@ -116,6 +149,10 @@ Route::middleware(['auth'])->group(function () {
 
     // CRUD Web de Categorías y Creación de Productos (Sesión Web directa para Panel Proveedor / Admin)
     Route::post('/products/bulk-upload', [\App\Http\Controllers\Api\ProductController::class, 'bulkUpload'])->name('products.bulk.upload');
+    Route::get('/products/{id}/warehouses', [\App\Http\Controllers\Api\ProductController::class, 'warehouses'])->name('products.warehouses.index');
+    Route::post('/products/{id}/warehouses/sync', [\App\Http\Controllers\Api\ProductController::class, 'syncWarehouses'])->name('products.warehouses.sync');
+    Route::post('/products/{id}/warehouses/reassign', [\App\Http\Controllers\Api\ProductController::class, 'reassignWarehouse'])->name('products.warehouses.reassign');
+    Route::delete('/products/{id}/warehouses/{warehouseId}', [\App\Http\Controllers\Api\ProductController::class, 'detachWarehouse'])->name('products.warehouses.detach');
     Route::get('/products/{id}', [\App\Http\Controllers\Api\ProductController::class, 'show'])->name('products.show.web');
     Route::post('/products', [\App\Http\Controllers\Api\ProductController::class, 'store'])->name('products.store.web');
     Route::post('/products/{id}', [\App\Http\Controllers\Api\ProductController::class, 'update'])->name('products.update.post.web');

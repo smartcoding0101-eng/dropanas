@@ -16,16 +16,26 @@
         this.catalog = window.__bolidropCatalog || [];
     },
 
-    openModal(id) {
+    openModal(id, preselectedWh = null) {
         const p = this.catalog.find(i => i.id === String(id));
         if (!p) return;
         this.product = p;
         this.activeImg = 0;
         this.skuCopied = false;
         this.infoTab = 'desc';
-        this.selectedWh = (p.stock_by_wh && p.stock_by_wh.length > 0) ? p.stock_by_wh[0].warehouse_id : '';
+        const list = p.stock_by_wh || [];
+        if (preselectedWh && list.some(w => w.warehouse_id === String(preselectedWh))) {
+            this.selectedWh = String(preselectedWh);
+        } else {
+            this.selectedWh = list.length > 0 ? String(list[0].warehouse_id) : '';
+        }
         this.open = true;
         document.body.style.overflow = 'hidden';
+    },
+
+    selectedWhObj() {
+        if (!this.product || !this.product.stock_by_wh) return null;
+        return this.product.stock_by_wh.find(w => String(w.warehouse_id) === String(this.selectedWh)) || this.product.stock_by_wh[0] || null;
     },
 
     closeModal() {
@@ -59,7 +69,7 @@
         setTimeout(() => this.skuCopied = false, 2000);
     }
 }"
-     @open-product-modal.window="openModal($event.detail.id)"
+     @open-product-modal.window="openModal($event.detail.id, $event.detail.warehouseId || null)"
      @keydown.escape.window="if(open) closeModal()"
      x-cloak>
 
@@ -273,34 +283,54 @@
                             </div>
                         </div>
 
-                        {{-- Warehouse Stock with radio --}}
-                        <div class="space-y-1.5">
-                            <div class="text-[10px] font-bold uppercase tracking-wider text-slate-500 font-heading flex items-center gap-1.5">
-                                <i class="fa-solid fa-warehouse text-[#4F46E5] text-[9px]"></i>
-                                Stock por Bodega — Selecciona despacho:
+                        {{-- Selector Desplegable de Almacenes donde existe este producto --}}
+                        <div class="space-y-2">
+                            <div class="flex items-center justify-between text-[10px] font-bold uppercase tracking-wider text-slate-500 font-heading">
+                                <span class="flex items-center gap-1.5">
+                                    <i class="fa-solid fa-warehouse text-[#4F46E5] text-[9px]"></i>
+                                    Almacenes disponibles (<span x-text="(product?.stock_by_wh || []).length"></span>) — Selecciona despacho:
+                                </span>
+                                <span class="font-mono text-slate-700" x-text="'Total: ' + (product?.total_stock || 0) + ' uds'"></span>
                             </div>
-                            <div class="space-y-1 max-h-32 overflow-y-auto pr-1">
-                                <template x-for="wh in (product?.stock_by_wh || [])" :key="wh.warehouse_id">
-                                    <label :class="selectedWh === wh.warehouse_id ? 'bg-indigo-50/80 border-[#4F46E5]/40 ring-1 ring-[#4F46E5]/20' : 'bg-white border-slate-200 hover:bg-slate-50'"
-                                           class="flex items-center justify-between px-3 py-2 rounded-xl border transition cursor-pointer">
-                                        <div class="flex items-center gap-2.5 min-w-0">
-                                            <input type="radio" name="modal_wh" :value="wh.warehouse_id" x-model="selectedWh"
-                                                   class="w-3.5 h-3.5 text-[#4F46E5] border-slate-300 focus:ring-[#4F46E5]/30 shrink-0">
-                                            <div class="min-w-0">
-                                                <div class="text-xs font-bold text-[#0F172A] flex items-center gap-1.5 truncate">
-                                                    <span class="w-2 h-2 rounded-full shrink-0" :class="wh.stock > 10 ? 'bg-emerald-500' : (wh.stock > 0 ? 'bg-amber-500' : 'bg-rose-500')"></span>
-                                                    <span x-text="wh.name || (wh.city + ' (' + wh.department + ')')"></span>
+
+                            <template x-if="(product?.stock_by_wh || []).length > 0">
+                                <div class="space-y-2">
+                                    <select x-model="selectedWh"
+                                        class="w-full bg-white border border-slate-200 hover:border-[#4F46E5]/60 rounded-xl px-3 py-2.5 text-xs font-semibold text-[#0F172A] focus:outline-none focus:border-[#4F46E5] focus:ring-2 focus:ring-[#4F46E5]/15 transition cursor-pointer shadow-2xs">
+                                        <template x-for="wh in (product?.stock_by_wh || [])" :key="wh.warehouse_id">
+                                            <option :value="wh.warehouse_id"
+                                                    x-text="(wh.name || wh.city) + ' — ' + wh.city + ' (' + wh.department + ') • ' + wh.stock + ' uds'"></option>
+                                        </template>
+                                    </select>
+
+                                    <template x-if="selectedWhObj()">
+                                        <div class="flex items-center justify-between px-3 py-2 rounded-xl bg-indigo-50/80 border border-[#4F46E5]/30 text-xs">
+                                            <div class="flex items-center gap-2 min-w-0">
+                                                <span class="w-2.5 h-2.5 rounded-full shrink-0"
+                                                      :class="selectedWhObj().stock > 10 ? 'bg-emerald-500' : (selectedWhObj().stock > 0 ? 'bg-amber-500' : 'bg-rose-500')"></span>
+                                                <div class="min-w-0">
+                                                    <div class="font-bold text-[#0F172A] truncate" x-text="selectedWhObj().name"></div>
+                                                    <div class="text-[10px] text-slate-500 truncate"
+                                                         x-text="selectedWhObj().city + ', ' + selectedWhObj().department + (selectedWhObj().code ? ' • ' + selectedWhObj().code : '')"></div>
                                                 </div>
-                                                <div class="text-[10px] text-slate-500 truncate" x-text="wh.city + ', ' + wh.department"></div>
+                                            </div>
+                                            <div class="text-right shrink-0 pl-2">
+                                                <div class="text-xs font-mono font-extrabold"
+                                                     :class="selectedWhObj().stock > 10 ? 'text-emerald-600' : (selectedWhObj().stock > 0 ? 'text-amber-600' : 'text-rose-600')"
+                                                     x-text="selectedWhObj().stock + ' uds'"></div>
+                                                <div class="text-[9px] text-slate-400 uppercase font-semibold">disponibles</div>
                                             </div>
                                         </div>
-                                        <div class="text-right shrink-0 pl-2">
-                                            <div class="text-xs font-mono font-bold" :class="wh.stock > 10 ? 'text-emerald-600' : (wh.stock > 0 ? 'text-amber-600' : 'text-rose-600')" x-text="wh.stock + ' uds'"></div>
-                                            <div class="text-[9px] text-slate-400 uppercase font-semibold">disponibles</div>
-                                        </div>
-                                    </label>
-                                </template>
-                            </div>
+                                    </template>
+                                </div>
+                            </template>
+
+                            <template x-if="(product?.stock_by_wh || []).length === 0">
+                                <div class="px-3 py-2.5 rounded-xl bg-amber-50 border border-amber-200 text-amber-800 text-xs flex items-center gap-2">
+                                    <i class="fa-solid fa-circle-info text-amber-500"></i>
+                                    <span>Este producto aún no tiene almacenes asignados.</span>
+                                </div>
+                            </template>
                         </div>
                     </div>
                 </div>

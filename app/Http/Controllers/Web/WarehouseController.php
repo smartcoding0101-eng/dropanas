@@ -3,10 +3,12 @@
 namespace App\Http\Controllers\Web;
 
 use App\Http\Controllers\Controller;
+use App\Models\Product;
 use App\Models\User;
 use App\Models\Warehouse;
 use App\Models\WarehouseInventory;
 use App\Models\WarehouseSellerReserve;
+use App\Services\Inventory\ProductWarehouseAssignmentService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -26,14 +28,38 @@ class WarehouseController extends Controller
         $user = $request->user();
 
         $warehouses = Warehouse::withCount([
-                'inventories as total_products_count' => fn($q) => $q->where('stock_available', '>', 0),
+                'inventories as total_products_count' => function ($q) use ($user) {
+                    $q->where('stock_available', '>', 0);
+                    if ($user->isProvider()) {
+                        $q->whereHas('product', fn ($pq) => $pq->where('provider_id', $user->id));
+                    }
+                },
             ])
-            ->withSum('inventories as total_stock', 'stock_available')
-            ->withSum('inventories as total_reserved', 'stock_reserved')
-            ->when($user->isProvider(), fn($q) => $q->where('provider_id', $user->id))
+            ->withSum([
+                'inventories as total_stock' => function ($q) use ($user) {
+                    if ($user->isProvider()) {
+                        $q->whereHas('product', fn ($pq) => $pq->where('provider_id', $user->id));
+                    }
+                },
+            ], 'stock_available')
+            ->withSum([
+                'inventories as total_reserved' => function ($q) use ($user) {
+                    if ($user->isProvider()) {
+                        $q->whereHas('product', fn ($pq) => $pq->where('provider_id', $user->id));
+                    }
+                },
+            ], 'stock_reserved')
+            ->assignableBy($user)
             ->orderBy('is_active', 'desc')
+            ->orderByRaw('CASE WHEN provider_id IS NULL THEN 0 ELSE 1 END')
             ->orderBy('name')
-            ->get();
+            ->get()
+            ->map(function (Warehouse $wh) use ($user) {
+                $arr = $wh->toArray();
+                $arr['is_central'] = $wh->isCentral();
+                $arr['can_edit']   = $user->isTenantAdmin() || $user->isSuperAdmin() || ((string) $wh->provider_id === (string) $user->id);
+                return $arr;
+            });
 
         return response()->json([
             'status' => 'success',
@@ -166,7 +192,7 @@ class WarehouseController extends Controller
     public function products(Request $request, string $id): JsonResponse
     {
         $user      = $request->user();
-        $warehouse = $this->findOwnWarehouse($id, $user);
+        $warehouse = $this->findAssignableWarehouse($id, $user);
 
         if (!$warehouse) {
             return response()->json(['status' => 'error', 'message' => 'Almacén no encontrado o sin permisos.'], 404);
@@ -174,6 +200,10 @@ class WarehouseController extends Controller
 
         $query = WarehouseInventory::with(['product.category'])
             ->where('warehouse_id', $id);
+
+        if ($user->isProvider()) {
+            $query->whereHas('product', fn ($q) => $q->where('provider_id', $user->id));
+        }
 
         if ($request->filled('search')) {
             $s = $request->search;
@@ -200,6 +230,59 @@ class WarehouseController extends Controller
         ]);
     }
 
+    /**
+     * Asignar uno o varios productos ya creados a este almacén sin duplicar ficha ni imágenes.
+     */
+    public function assignProducts(Request $request, string $id, ProductWarehouseAssignmentService $service): JsonResponse
+    {
+        $user      = $request->user();
+        $warehouse = $this->findAssignableWarehouse($id, $user);
+
+        if (!$warehouse) {
+            return response()->json(['status' => 'error', 'message' => 'Almacén no encontrado o sin permisos.'], 404);
+        }
+
+        $validated = $request->validate([
+            'items'                   => 'required|array|min:1',
+            'items.*.product_id'      => 'required|exists:products,id',
+            'items.*.stock'           => 'nullable|integer|min:0',
+            'items.*.stock_physical'  => 'nullable|integer|min:0',
+            'items.*.visible_public'  => 'nullable|boolean',
+            'items.*.visible_sellers' => 'nullable|boolean',
+            'items.*.notes'           => 'nullable|string|max:255',
+        ]);
+
+        try {
+            $assignedCount = 0;
+
+            DB::transaction(function () use ($validated, $warehouse, $user, $service, &$assignedCount) {
+                foreach ($validated['items'] as $item) {
+                    $product = Product::withoutGlobalScopes()->findOrFail($item['product_id']);
+                    $service->assignToWarehouses($product, [[
+                        'warehouse_id'    => $warehouse->id,
+                        'stock_physical'  => $item['stock_physical'] ?? $item['stock'] ?? 0,
+                        'visible_public'  => $item['visible_public'] ?? true,
+                        'visible_sellers' => $item['visible_sellers'] ?? true,
+                        'notes'           => $item['notes'] ?? null,
+                    ]], $user);
+                    $assignedCount++;
+                }
+            });
+
+            return response()->json([
+                'status'  => 'success',
+                'message' => $assignedCount === 1
+                    ? "Producto asignado al almacén \"{$warehouse->name}\" correctamente sin duplicar imágenes."
+                    : "{$assignedCount} productos asignados al almacén \"{$warehouse->name}\" correctamente.",
+            ], 201);
+        } catch (\Throwable $e) {
+            return response()->json([
+                'status'  => 'error',
+                'message' => $e->getMessage(),
+            ], 422);
+        }
+    }
+
     // =========================================================================
     // VISIBILIDAD DE PRODUCTOS (por almacén)
     // =========================================================================
@@ -211,15 +294,20 @@ class WarehouseController extends Controller
     public function toggleVisibility(Request $request, string $warehouseId, string $inventoryId): JsonResponse
     {
         $user      = $request->user();
-        $warehouse = $this->findOwnWarehouse($warehouseId, $user);
+        $warehouse = $this->findAssignableWarehouse($warehouseId, $user);
 
         if (!$warehouse) {
             return response()->json(['status' => 'error', 'message' => 'Almacén no encontrado o sin permisos.'], 404);
         }
 
-        $inventory = WarehouseInventory::where('id', $inventoryId)
-            ->where('warehouse_id', $warehouseId)
-            ->first();
+        $inventoryQuery = WarehouseInventory::where('id', $inventoryId)
+            ->where('warehouse_id', $warehouseId);
+
+        if ($user->isProvider()) {
+            $inventoryQuery->whereHas('product', fn ($q) => $q->where('provider_id', $user->id));
+        }
+
+        $inventory = $inventoryQuery->first();
 
         if (!$inventory) {
             return response()->json(['status' => 'error', 'message' => 'Registro de inventario no encontrado.'], 404);
@@ -254,7 +342,7 @@ class WarehouseController extends Controller
     public function batchToggleVisibility(Request $request, string $warehouseId): JsonResponse
     {
         $user      = $request->user();
-        $warehouse = $this->findOwnWarehouse($warehouseId, $user);
+        $warehouse = $this->findAssignableWarehouse($warehouseId, $user);
 
         if (!$warehouse) {
             return response()->json(['status' => 'error', 'message' => 'Almacén no encontrado o sin permisos.'], 404);
@@ -275,9 +363,14 @@ class WarehouseController extends Controller
             $updateData['visible_sellers'] = $validated['visible_sellers'];
         }
 
-        $count = WarehouseInventory::where('warehouse_id', $warehouseId)
-            ->whereIn('id', $validated['inventory_ids'])
-            ->update($updateData);
+        $query = WarehouseInventory::where('warehouse_id', $warehouseId)
+            ->whereIn('id', $validated['inventory_ids']);
+
+        if ($user->isProvider()) {
+            $query->whereHas('product', fn ($q) => $q->where('provider_id', $user->id));
+        }
+
+        $count = $query->update($updateData);
 
         return response()->json([
             'status'  => 'success',
@@ -436,7 +529,7 @@ class WarehouseController extends Controller
     // =========================================================================
 
     /**
-     * Busca un almacén verificando que pertenece al proveedor (o al admin del tenant).
+     * Busca un almacén verificando que pertenece estrictamente al proveedor (para editar/eliminar) o al admin.
      */
     private function findOwnWarehouse(string $id, $user): ?Warehouse
     {
@@ -448,5 +541,18 @@ class WarehouseController extends Controller
         }
 
         return $query->first();
+    }
+
+    /**
+     * Busca un almacén asignable por el perfil:
+     * - Admin: cualquier almacén del tenant.
+     * - Proveedor: sus propios almacenes + almacenes centrales del Admin (provider_id IS NULL).
+     */
+    private function findAssignableWarehouse(string $id, $user): ?Warehouse
+    {
+        return Warehouse::where('id', $id)
+            ->where('tenant_id', $user->tenant_id)
+            ->assignableBy($user)
+            ->first();
     }
 }

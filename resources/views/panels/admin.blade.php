@@ -1144,8 +1144,35 @@
                     </div>
                     <div>
                         <h2 class="text-sm font-bold text-slate-900 uppercase tracking-wide">Inventario & Bodegas</h2>
-                        <p class="text-[11px] text-slate-500">Traslados interdepartamentales</p>
+                        <p class="text-[11px] text-slate-500">Asignación multi-almacén y traslados interdepartamentales</p>
                     </div>
+                </div>
+            </div>
+
+            <!-- Gestor Rápido Multi-Almacén (Admin asigna/reasigna cualquier producto sin duplicar imágenes) -->
+            <div class="p-3.5 rounded-xl bg-indigo-50/70 border border-indigo-200 space-y-2.5 text-xs"
+                 x-data="{ assignProductId: '' }">
+                <div class="font-bold text-indigo-950 flex items-center gap-1.5">
+                    <i class="fa-solid fa-warehouse text-indigo-600"></i>
+                    <span>Asignar / Reasignar Producto a Almacenes</span>
+                </div>
+                <p class="text-[10px] text-indigo-900/80 leading-snug">
+                    Selecciona un producto ya creado para distribuirlo en múltiples almacenes o mover su stock sin duplicar ficha ni imágenes.
+                </p>
+                <div class="flex items-center gap-2">
+                    <select x-model="assignProductId" class="flex-1 bg-white border border-indigo-200 rounded-lg p-2 text-xs text-slate-800 focus:outline-none focus:border-indigo-500">
+                        <option value="">Selecciona producto del catálogo...</option>
+                        @foreach($products as $prod)
+                            <option value="{{ $prod->id }}">{{ $prod->name }} ({{ $prod->sku }}) — {{ $prod->warehouseInventories->count() }} alm.</option>
+                        @endforeach
+                    </select>
+                    <button type="button"
+                        :disabled="!assignProductId"
+                        @click="$dispatch('open-product-warehouses-modal', { productId: assignProductId })"
+                        class="px-3 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs shadow-xs cursor-pointer disabled:opacity-50 shrink-0 transition inline-flex items-center gap-1.5">
+                        <i class="fa-solid fa-sliders"></i>
+                        <span>Gestionar</span>
+                    </button>
                 </div>
             </div>
 
@@ -1908,6 +1935,8 @@ function adminDashboard() {
     }
 }
 </script>
+
+<x-product-warehouse-manager-modal />
 @endsection
 
 

@@ -147,8 +147,18 @@ class PanelController extends Controller
                 ->sum('stock_available');
 
             $warehouses = Warehouse::with(['inventories.product'])
-                ->where('provider_id', $provider->id)
+                ->when(!$isAdmin, function ($q) use ($provider) {
+                    $q->where(function ($sub) use ($provider) {
+                        $sub->where('provider_id', $provider->id)
+                            ->orWhereNull('provider_id');
+                    });
+                })
+                ->orderBy('is_active', 'desc')
+                ->orderByRaw('CASE WHEN provider_id IS NULL THEN 0 ELSE 1 END')
+                ->orderBy('name')
                 ->get();
+
+            $stats['total_warehouses'] = $warehouses->count();
 
             // Pedidos y ventas del proveedor con detalle de items, cliente, courier y destino
             $providerOrderIds = OrderItem::where('provider_id', $provider->id)->pluck('order_id')->unique();
@@ -361,8 +371,15 @@ class PanelController extends Controller
             ->limit(5)
             ->get();
 
-        $warehouses = Warehouse::all();
-        $products = Product::where('status', 'published')->get();
+        $warehouses = Warehouse::with('provider')
+            ->orderBy('is_active', 'desc')
+            ->orderBy('department')
+            ->orderBy('name')
+            ->get();
+        $products = Product::with(['category', 'provider', 'warehouseInventories.warehouse'])
+            ->where('status', 'published')
+            ->latest()
+            ->get();
 
         $users = User::latest()->get();
 
