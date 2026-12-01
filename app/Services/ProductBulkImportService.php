@@ -376,11 +376,21 @@ class ProductBulkImportService
                 $stockInitial = max(0, (int) ($row['stock'] ?? 0));
                 $description  = trim((string) ($row['description'] ?? ''));
 
-                // Verificar si el producto ya existe (mismo SKU para este proveedor)
+                // Verificar si el producto ya existe (mismo SKU o mismo nombre normalizado para este proveedor)
                 $existingProduct = Product::withoutGlobalScopes()
                     ->where('provider_id', $providerId)
                     ->where('sku', $sku)
                     ->first();
+
+                if (!$existingProduct) {
+                    $nameKey = \App\Services\Inventory\ProductCatalogConsolidator::normalizeNameKey($name);
+                    if ($nameKey !== '') {
+                        $existingProduct = Product::withoutGlobalScopes()
+                            ->where('provider_id', $providerId)
+                            ->get()
+                            ->first(fn (Product $p) => \App\Services\Inventory\ProductCatalogConsolidator::normalizeNameKey($p->name) === $nameKey);
+                    }
+                }
 
                 if ($existingProduct) {
                     // Actualizar producto existente conservando su Código Interno

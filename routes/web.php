@@ -50,7 +50,7 @@ Route::middleware(['auth'])->group(function () {
         $isAdmin = $authUser && ($authUser->isTenantAdmin() || $authUser->isSuperAdmin());
         $visibilityCol = ($authUser && $authUser->role === 'dropshipper') ? 'visible_sellers' : 'visible_public';
 
-        $products = Product::with([
+        $rawProducts = Product::with([
                 'category',
                 'provider',
                 'warehouseInventories' => function ($q) use ($isAdmin, $visibilityCol) {
@@ -64,6 +64,9 @@ Route::middleware(['auth'])->group(function () {
             ->visibleInCatalog($authUser)
             ->latest()
             ->get();
+
+        // Consolidación garantizada: 1 sola tarjeta por producto único aunque existan filas duplicadas previas en BD
+        $products = \App\Services\Inventory\ProductCatalogConsolidator::consolidate($rawProducts);
 
         $categories = \App\Models\Category::withCount([
                 'products' => fn ($q) => $q->where('status', 'published')->where('is_cod_available', true),
@@ -218,6 +221,7 @@ Route::middleware(['auth'])->group(function () {
 
     // Vaciado de Registros Operativos y Purga de Usuarios (Admin Exclusivo)
     Route::post('/panel/admin/purge-records', [PanelController::class, 'purgeRecordsWeb'])->name('admin.purge-records');
+    Route::post('/panel/admin/deduplicate-products', [PanelController::class, 'deduplicateProductsWeb'])->name('admin.deduplicate-products');
 
     // Liquidaciones Bancarias Bolivia (Admin)
     Route::prefix('settlements')->name('settlements.')->group(function () {

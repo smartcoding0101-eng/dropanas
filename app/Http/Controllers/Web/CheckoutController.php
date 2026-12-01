@@ -64,7 +64,8 @@ class CheckoutController extends Controller
             $query->where('provider_id', $request->provider_id);
         }
 
-        $products = $query->get();
+        $rawProducts = $query->get();
+        $products = \App\Services\Inventory\ProductCatalogConsolidator::consolidate($rawProducts);
 
         $productsJson = $products->map(function ($p) {
             $providerName = $p->provider?->company_or_store_name ?: ($p->provider?->name ?: 'Proveedor Mayorista');

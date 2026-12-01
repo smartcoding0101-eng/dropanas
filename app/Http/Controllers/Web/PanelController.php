@@ -535,6 +535,24 @@ class PanelController extends Controller
     }
 
     /**
+     * Consolida productos duplicados del catálogo en 1 solo producto maestro con sus múltiples almacenes.
+     */
+    public function deduplicateProductsWeb(Request $request)
+    {
+        $user = $request->user();
+        if (!$user || !in_array($user->role, ['tenant_admin', 'admin', 'superadmin'], true)) {
+            abort(403, 'Solo el Administrador puede consolidar productos duplicados.');
+        }
+
+        \Illuminate\Support\Facades\Artisan::call('products:deduplicate', [
+            '--force'                => true,
+            '--delete-orphan-images' => true,
+        ]);
+
+        return redirect()->route('panel.admin')->with('status', '¡Consolidación ejecutada! Los productos repetidos fueron unificados en 1 producto único por artículo conservando todos sus almacenes, stock e historial.');
+    }
+
+    /**
      * Exportación filtrada del Kardex de Inventario del Proveedor en CSV con BOM UTF-8 para Excel.
      */
     public function exportProviderKardex(Request $request): \Symfony\Component\HttpFoundation\StreamedResponse

@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Category;
 use App\Models\Product;
 use App\Models\Warehouse;
+use App\Services\Inventory\ProductCatalogConsolidator;
 use App\Services\Inventory\ProductWarehouseAssignmentService;
 use App\Services\ProductBulkImportService;
 use Illuminate\Http\JsonResponse;
@@ -155,19 +156,6 @@ class ProductController extends Controller
             }
         }
 
-        $images = $validated['images'] ?? [];
-
-        // Procesar subida de imagen física si se adjuntó
-        if ($request->hasFile('image')) {
-            $path = $request->file('image')->store('products', 'public');
-            $images[] = '/storage/' . $path;
-        } elseif ($request->filled('image_url')) {
-            $images[] = $request->input('image_url');
-        }
-
-        $validated['images'] = !empty($images) ? $images : null;
-        unset($validated['image'], $validated['image_url']);
-
         $initialWarehouseId = $validated['initial_warehouse_id'] ?? null;
         $initialStock = (int) ($validated['initial_stock'] ?? 0);
         $warehouseAssignments = $validated['warehouse_assignments'] ?? [];
@@ -189,6 +177,71 @@ class ProductController extends Controller
             $providerId = $whProviderId ?? \App\Models\User::where('role', 'provider')->value('id') ?? $user->id;
         }
 
+        // Anti-duplicación por nombre normalizado: si ya existe el mismo producto, reutilizarlo y solo asignar almacenes (sin duplicar imagen)
+        $incomingNameKey = ProductCatalogConsolidator::normalizeNameKey($validated['name']);
+        $assignmentService = app(ProductWarehouseAssignmentService::class);
+        $existingSameName = $incomingNameKey !== ''
+            ? Product::withoutGlobalScopes()
+                ->where('tenant_id', $tenantId)
+                ->where('status', '!=', 'archived')
+                ->get()
+                ->first(fn (Product $p) => ProductCatalogConsolidator::normalizeNameKey($p->name) === $incomingNameKey)
+            : null;
+
+        if ($existingSameName) {
+            if (!$assignmentService->canManageProduct($user, $existingSameName)) {
+                return response()->json([
+                    'status'  => 'error',
+                    'message' => "Ya existe un producto llamado \"{$existingSameName->name}\" en el catálogo. Usa otro nombre distinto o gestiona tus productos propios.",
+                ], 422);
+            }
+
+            // Si el producto existente no tenía imagen, guardar la nueva; si ya tiene, NO duplicar archivo físico
+            if (empty($existingSameName->images) && ($request->hasFile('image') || $request->filled('image_url'))) {
+                $newImgs = [];
+                if ($request->hasFile('image')) {
+                    $path = $request->file('image')->store('products', 'public');
+                    $newImgs[] = '/storage/' . $path;
+                } elseif ($request->filled('image_url')) {
+                    $newImgs[] = $request->input('image_url');
+                }
+                if (!empty($newImgs)) {
+                    $existingSameName->update(['images' => $newImgs]);
+                }
+            }
+
+            if (!empty($warehouseAssignments)) {
+                try {
+                    $assignmentService->assignToWarehouses($existingSameName, $warehouseAssignments, $user);
+                } catch (\Throwable $e) {
+                    return response()->json([
+                        'status'  => 'error',
+                        'message' => $e->getMessage(),
+                    ], 422);
+                }
+            }
+
+            return response()->json([
+                'status'          => 'success',
+                'reused_existing' => true,
+                'message'         => "El producto \"{$existingSameName->name}\" ya existía. Se asignaron los almacenes seleccionados al producto único sin duplicar ficha ni imágenes.",
+                'data'            => $existingSameName->fresh(['warehouseInventories.warehouse']),
+            ], 200);
+        }
+
+        $images = $validated['images'] ?? [];
+
+        // Procesar subida de imagen física si se adjuntó
+        if ($request->hasFile('image')) {
+            $path = $request->file('image')->store('products', 'public');
+            $images[] = '/storage/' . $path;
+        } elseif ($request->filled('image_url')) {
+            $images[] = $request->input('image_url');
+        }
+
+        $validated['images'] = !empty($images) ? $images : null;
+        unset($validated['image'], $validated['image_url']);
+
         $validated['provider_id'] = $providerId;
         $validated['tenant_id'] = $tenantId;
         $validated['slug'] = \Illuminate\Support\Str::slug($validated['name']) . '-' . rand(1000, 9999);
@@ -199,7 +252,7 @@ class ProductController extends Controller
 
         if (!empty($warehouseAssignments)) {
             try {
-                app(ProductWarehouseAssignmentService::class)->assignToWarehouses($product, $warehouseAssignments, $user);
+                $assignmentService->assignToWarehouses($product, $warehouseAssignments, $user);
             } catch (\Throwable $e) {
                 $product->delete();
                 return response()->json([

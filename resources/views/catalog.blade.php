@@ -39,14 +39,15 @@
             }
 
             $stockByWh[] = [
-                'warehouse_id' => $whId,
-                'name'         => $inv->warehouse->name ?? 'Bodega',
-                'code'         => $inv->warehouse->code ?? '',
-                'city'         => $city,
-                'department'   => $dept,
-                'dept_lower'   => mb_strtolower($dept),
-                'is_central'   => empty($inv->warehouse->provider_id),
-                'stock'        => $stock,
+                'warehouse_id'      => $whId,
+                'source_product_id' => (string) ($inv->source_product_id ?? $p->id),
+                'name'              => $inv->warehouse->name ?? 'Bodega',
+                'code'              => $inv->warehouse->code ?? '',
+                'city'              => $city,
+                'department'        => $dept,
+                'dept_lower'        => mb_strtolower($dept),
+                'is_central'        => empty($inv->warehouse->provider_id),
+                'stock'             => $stock,
             ];
         }
 
@@ -244,10 +245,11 @@
     },
 
     checkoutHref(productId) {
-        let url = '{{ url("/checkout-demo") }}?product_id=' + encodeURIComponent(productId);
-        const chosenWhId = this.getSelectedWhIdForCard(productId);
-        if (chosenWhId) {
-            url += '&warehouse_id=' + encodeURIComponent(chosenWhId);
+        const chosenWhObj = this.getSelectedWhObjForCard(productId);
+        const targetProductId = chosenWhObj?.source_product_id || productId;
+        let url = '{{ url("/checkout-demo") }}?product_id=' + encodeURIComponent(targetProductId);
+        if (chosenWhObj?.warehouse_id) {
+            url += '&warehouse_id=' + encodeURIComponent(chosenWhObj.warehouse_id);
         }
         return url;
     },

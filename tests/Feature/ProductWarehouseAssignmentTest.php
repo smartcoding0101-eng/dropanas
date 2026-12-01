@@ -444,4 +444,133 @@ class ProductWarehouseAssignmentTest extends TestCase
         $this->assertEquals(80, $master->total_available_stock);
         $this->assertEquals(8, InventoryKardex::where('product_id', $master->id)->count());
     }
+
+    public function test_catalog_never_renders_duplicate_product_cards_even_if_duplicates_exist_in_db(): void
+    {
+        $wh1 = $this->createWarehouse('WH-C1', 'Almacén SCZ', 'Santa Cruz', 'Santa Cruz', $this->providerA->id);
+        $wh2 = $this->createWarehouse('WH-C2', 'Almacén LPZ', 'La Paz', 'La Paz', $this->providerA->id);
+        $wh3 = $this->createWarehouse('WH-C3', 'Almacén CBB', 'Cochabamba', 'Cochabamba', $this->providerA->id);
+
+        foreach ([
+            ['Audífono Inalámbrico X', 'AUD-X-1', $wh1, 10],
+            ['Audifono Inalambrico X', 'AUD-X-2', $wh2, 15],
+            ['  AUDÍFONO  INALÁMBRICO X ', 'AUD-X-3', $wh3, 20],
+        ] as [$name, $sku, $wh, $stock]) {
+            $p = Product::create([
+                'tenant_id'           => $this->tenant->id,
+                'provider_id'         => $this->providerA->id,
+                'category_id'         => $this->category->id,
+                'name'                => $name,
+                'slug'                => \Illuminate\Support\Str::slug($name) . '-' . rand(100, 999),
+                'sku'                 => $sku,
+                'cost_price_bob'      => 50,
+                'min_price_bob'       => 70,
+                'suggested_price_bob' => 110,
+                'status'              => 'published',
+                'is_cod_available'    => true,
+                'images'              => ['/storage/products/single.jpg'],
+            ]);
+
+            WarehouseInventory::create([
+                'tenant_id'       => $this->tenant->id,
+                'warehouse_id'    => $wh->id,
+                'product_id'      => $p->id,
+                'stock_physical'  => $stock,
+                'stock_reserved'  => 0,
+                'stock_available' => $stock,
+            ]);
+        }
+
+        $res = $this->actingAs($this->dropshipper)->get('/catalogo');
+        $res->assertStatus(200);
+        // Debe mostrar 1 sola tarjeta consolidada con 3 almacenes y 45 uds totales
+        $res->assertSee('3 almacenes • 45 uds');
+        $this->assertEquals(1, substr_count($res->getContent(), 'Almacenes (3)'));
+    }
+
+    public function test_creating_product_with_existing_name_reuses_product_and_assigns_warehouse_without_duplicating_image(): void
+    {
+        Storage::fake('public');
+
+        $wh1 = $this->createWarehouse('WH-R1', 'Bodega Uno', 'Santa Cruz', 'Santa Cruz', $this->providerA->id);
+        $wh2 = $this->createWarehouse('WH-R2', 'Bodega Dos', 'Oruro', 'Oruro', $this->providerA->id);
+
+        $img1 = UploadedFile::fake()->create('foto1.jpg', 100, 'image/jpeg');
+        $img2 = UploadedFile::fake()->create('foto2.jpg', 100, 'image/jpeg');
+
+        // Primera creación en Bodega Uno
+        $this->actingAs($this->providerA)->post('/products', [
+            'category_id'          => $this->category->id,
+            'name'                 => 'Lámpara Solar LED',
+            'sku'                  => 'LAMP-SOL-01',
+            'cost_price_bob'       => 35,
+            'min_price_bob'        => 50,
+            'suggested_price_bob'  => 85,
+            'image'                => $img1,
+            'initial_warehouse_id' => $wh1->id,
+            'initial_stock'        => 20,
+        ], ['Accept' => 'application/json'])->assertStatus(201);
+
+        // Segunda petición con el mismo nombre (sin tildes / otro SKU) para Bodega Dos
+        $res2 = $this->actingAs($this->providerA)->post('/products', [
+            'category_id'          => $this->category->id,
+            'name'                 => 'Lampara Solar LED',
+            'sku'                  => 'LAMP-SOL-02',
+            'cost_price_bob'       => 35,
+            'min_price_bob'        => 50,
+            'suggested_price_bob'  => 85,
+            'image'                => $img2,
+            'initial_warehouse_id' => $wh2->id,
+            'initial_stock'        => 30,
+        ], ['Accept' => 'application/json']);
+
+        $res2->assertStatus(200);
+        $res2->assertJsonPath('reused_existing', true);
+
+        // Sigue existiendo 1 solo producto y 1 sola imagen física, pero con 2 almacenes (20 + 30 = 50 uds)
+        $this->assertEquals(1, Product::count());
+        $this->assertCount(1, Storage::disk('public')->files('products'));
+        $product = Product::first();
+        $this->assertEquals(2, $product->warehouseInventories()->count());
+        $this->assertEquals(50, $product->total_available_stock);
+    }
+
+    public function test_admin_can_deduplicate_products_from_web_button_and_non_admin_is_blocked(): void
+    {
+        $wh1 = $this->createWarehouse('WH-W1', 'Bodega Web 1', 'Santa Cruz', 'Santa Cruz', $this->providerA->id);
+        $wh2 = $this->createWarehouse('WH-W2', 'Bodega Web 2', 'La Paz', 'La Paz', $this->providerA->id);
+
+        foreach ([['Termo Acero', 'TER-1', $wh1], ['Termo Acero', 'TER-2', $wh2]] as [$name, $sku, $wh]) {
+            $p = Product::create([
+                'tenant_id'           => $this->tenant->id,
+                'provider_id'         => $this->providerA->id,
+                'category_id'         => $this->category->id,
+                'name'                => $name,
+                'slug'                => 'termo-' . $sku,
+                'sku'                 => $sku,
+                'cost_price_bob'      => 40,
+                'min_price_bob'       => 60,
+                'suggested_price_bob' => 90,
+                'status'              => 'published',
+                'is_cod_available'    => true,
+            ]);
+            WarehouseInventory::create([
+                'tenant_id'       => $this->tenant->id,
+                'warehouse_id'    => $wh->id,
+                'product_id'      => $p->id,
+                'stock_physical'  => 10,
+                'stock_reserved'  => 0,
+                'stock_available' => 10,
+            ]);
+        }
+
+        // Dropshipper recibe 403
+        $this->actingAs($this->dropshipper)->post('/panel/admin/deduplicate-products')->assertStatus(403);
+        $this->assertEquals(2, Product::count());
+
+        // Admin consolida a 1 producto con 2 almacenes
+        $this->actingAs($this->admin)->post('/panel/admin/deduplicate-products')->assertRedirect('/panel/admin');
+        $this->assertEquals(1, Product::count());
+        $this->assertEquals(2, Product::first()->warehouseInventories()->count());
+    }
 }

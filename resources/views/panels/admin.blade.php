@@ -1152,9 +1152,18 @@
             <!-- Gestor Rápido Multi-Almacén (Admin asigna/reasigna cualquier producto sin duplicar imágenes) -->
             <div class="p-3.5 rounded-xl bg-indigo-50/70 border border-indigo-200 space-y-2.5 text-xs"
                  x-data="{ assignProductId: '' }">
-                <div class="font-bold text-indigo-950 flex items-center gap-1.5">
-                    <i class="fa-solid fa-warehouse text-indigo-600"></i>
-                    <span>Asignar / Reasignar Producto a Almacenes</span>
+                <div class="font-bold text-indigo-950 flex items-center justify-between gap-1.5 flex-wrap">
+                    <span class="flex items-center gap-1.5">
+                        <i class="fa-solid fa-warehouse text-indigo-600"></i>
+                        <span>Asignar / Reasignar Producto a Almacenes</span>
+                    </span>
+                    <form action="{{ route('admin.deduplicate-products') }}" method="POST" class="inline"
+                          onsubmit="return confirm('¿Consolidar productos duplicados en el catálogo? Se conservará 1 solo producto con 1 sola imagen y se reunirán todos sus almacenes, stock y pedidos sin pérdida de datos.');">
+                        @csrf
+                        <button type="submit" class="px-2.5 py-1 rounded-lg bg-amber-100 hover:bg-amber-200 text-amber-900 border border-amber-300 text-[10px] font-bold cursor-pointer transition inline-flex items-center gap-1">
+                            <i class="fa-solid fa-object-group"></i> Unificar Duplicados
+                        </button>
+                    </form>
                 </div>
                 <p class="text-[10px] text-indigo-900/80 leading-snug">
                     Selecciona un producto ya creado para distribuirlo en múltiples almacenes o mover su stock sin duplicar ficha ni imágenes.

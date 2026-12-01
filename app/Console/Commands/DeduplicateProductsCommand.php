@@ -32,10 +32,10 @@ class DeduplicateProductsCommand extends Command
             ->orderBy('created_at')
             ->get();
 
-        // Agrupar por tenant_id + provider_id + nombre normalizado
+        // Agrupar por tenant_id + nombre normalizado (ignora tildes, mayúsculas y espacios extra)
         $groups = $products->groupBy(function (Product $p) {
-            $normalizedName = preg_replace('/\s+/', ' ', mb_strtolower(trim((string) $p->name)));
-            return "{$p->tenant_id}|{$p->provider_id}|{$normalizedName}";
+            $nameKey = \App\Services\Inventory\ProductCatalogConsolidator::normalizeNameKey($p->name);
+            return $nameKey !== '' ? "{$p->tenant_id}|{$nameKey}" : "id|{$p->id}";
         })->filter(fn ($group) => $group->count() > 1);
 
         if ($groups->isEmpty()) {
