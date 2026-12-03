@@ -130,7 +130,7 @@ class WalletTopupService
                 'reference_type'   => 'wallet_topup',
                 'reference_id'     => $freshTopup->id,
                 'description'      => "Recarga de saldo aprobada (#{$freshTopup->topup_number}) — {$freshTopup->bank_name} Ref: {$freshTopup->bank_reference}",
-                'notes'            => $adminNotes ?? 'Aprobado por Administración Dropana',
+                'notes'            => $adminNotes ?? 'Aprobado por Administración Bolidrop',
             ]);
 
             // 3. Actualizar estado de la solicitud

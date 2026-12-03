@@ -22,19 +22,22 @@ test.describe('Ciclo Transaccional Completo E2E (Checkout -> Despacho -> Entrega
     test.setTimeout(120000); // 2 minutos para el recorrido completo
 
     // =========================================================================
-    // PASO 0: Asegurar balance suficiente en billetera del dropshipper y stock
+    // PASO 0: Recarga real vía WalletTopupService (Ledger auditable, cero saldos fantasma) y stock en bodega
     // =========================================================================
-    console.log('[E2E] Paso 0: Verificando y asegurando balance del dropshipper demo y stock en bodega...');
+    console.log('[E2E] Paso 0: Asegurando saldo real vía Ledger (WalletTopupService) y stock en bodega...');
     runTinker(`
+      Artisan::call('audit:reconcile-ledgers', ['--sync-to-ledger' => true]);
       $u = App\\Models\\User::where('email', 'dropshipper@bolidrop.bo')->first();
-      if ($u) {
+      $admin = App\\Models\\User::where('role', 'tenant_admin')->first();
+      if ($u && $admin) {
         $w = App\\Models\\Wallet::firstOrCreate(
-          ['tenant_id' => $u->tenant_id, 'user_id' => $u->id],
-          ['currency' => 'BOB', 'balance_available' => 10000.00, 'balance_pending' => 0, 'balance_withdrawn' => 0]
+          ['tenant_id' => $u->tenant_id, 'user_id' => $u->id, 'currency' => 'BOB'],
+          ['balance_available' => 0.00, 'balance_pending' => 0, 'balance_withdrawn' => 0]
         );
-        if ((float) $w->balance_available < 3000) {
-          $w->balance_available = 10000.00;
-          $w->save();
+        if ((float) $w->balance_available < 1500) {
+          $topupSvc = app(App\\Services\\Finance\\WalletTopupService::class);
+          $t = $topupSvc->requestTopup($u, 2000.00, 'qr_simple', 'BCP Bolivia', 'E2E-TOPUP-' . time());
+          $topupSvc->approveTopup($t, $admin, 'Recarga E2E verificada por Bolidrop');
         }
       }
       App\\Models\\WarehouseInventory::where('stock_available', '<', 5)->update(['stock_available' => 100, 'stock_physical' => 100]);
@@ -153,7 +156,7 @@ test.describe('Ciclo Transaccional Completo E2E (Checkout -> Despacho -> Entrega
     const deliverBtn = orderRow.locator('button:has-text("Entregado")');
     await deliverBtn.click();
 
-    // Confirmar en el modal de alerta de Dropana ($confirm)
+    // Confirmar en el modal de alerta de Bolidrop ($confirm)
     const modalConfirmBtn = page.locator('button:has-text("Sí, Entregado")');
     await expect(modalConfirmBtn).toBeVisible({ timeout: 5000 });
     await modalConfirmBtn.click();
@@ -166,9 +169,9 @@ test.describe('Ciclo Transaccional Completo E2E (Checkout -> Despacho -> Entrega
     console.log('[E2E] ¡Entrega confirmada y registrada en recaudo de caja!');
 
     // =========================================================================
-    // PASO 4: Courier Envía Rendición de Caja de su Ruta
+    // PASO 4: Courier Envía Rendición de Caja de su Ruta a Bolidrop
     // =========================================================================
-    console.log('[E2E] Paso 4: Courier rinde caja de recaudos a Dropana...');
+    console.log('[E2E] Paso 4: Courier rinde caja de recaudos a Bolidrop...');
     const openRendicionBtn = page.locator('button:has-text("Rendir Caja de Recaudos")');
     await expect(openRendicionBtn).toBeVisible({ timeout: 10000 });
     await openRendicionBtn.click();
@@ -183,8 +186,8 @@ test.describe('Ciclo Transaccional Completo E2E (Checkout -> Despacho -> Entrega
     await page.setInputFiles('input[type="file"][name="deposit_receipt"]', fixtureReceipt);
 
     // Enviar rendición
-    console.log('[E2E] Enviando rendición a la Cámara de Compensación...');
-    const submitRendicionBtn = page.locator('button[type="submit"]:has-text("Enviar Rendición de Recaudo a Dropana")');
+    console.log('[E2E] Enviando rendición a la Cámara de Compensación Bolidrop...');
+    const submitRendicionBtn = page.locator('button[type="submit"]:has-text("Enviar Rendición de Recaudo a Bolidrop")');
     await submitRendicionBtn.click();
 
     await page.waitForTimeout(2000);
@@ -251,17 +254,23 @@ test.describe('Ciclo Transaccional Completo E2E (Checkout -> Despacho -> Entrega
     await page.screenshot({ path: path.join(__dirname, 'screenshots/5-dropshipper-wallet-reconciled.png') });
     console.log('[E2E] Billetera del dropshipper verificada visualmente.');
 
-    // Ejecutar auditoría matemática Zero-Drift en Laravel
-    console.log('[E2E] Ejecutando reconciliación de balances contables (Zero-Drift Audit)...');
+    // Validar que el panel del Dropshipper esté 100% centrado en Bolidrop (sin texto residual Dropana)
+    const dropshipperText = await page.locator('body').innerText();
+    expect(dropshipperText.toLowerCase()).not.toContain('dropana');
+
+    // Ejecutar auditoría matemática Zero-Drift REAL en Laravel (SIN --fix)
+    console.log('[E2E] Ejecutando reconciliación estricta de balances contables (Zero-Drift Audit sin --fix)...');
     const auditOutput = runTinker(`
-      Artisan::call('audit:reconcile-ledgers', ['--fix' => true]);
+      $code = Artisan::call('audit:reconcile-ledgers');
+      echo "EXIT_CODE=" . $code . "\\n";
       echo Artisan::output();
     `);
     console.log(`[E2E] Resultado de Auditoría Contable:\n${auditOutput}`);
 
+    expect(auditOutput).toContain('EXIT_CODE=0');
     expect(auditOutput).toContain('Zero Drift');
     expect(auditOutput).toContain('QA AUDIT PASSED');
-    console.log('[E2E] ¡TEST COMPLETO CON ÉXITO! Todos los procesos de inicio a fin cerraron con 100% de integridad.');
+    console.log('[E2E] ¡TEST COMPLETO CON ÉXITO! Todos los procesos de inicio a fin cerraron con 100% de integridad y Zero-Drift real.');
   });
 
 });

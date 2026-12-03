@@ -15,7 +15,7 @@
                     <tr>
                         <td style="background: linear-gradient(135deg, #0F172A 0%, #1E293B 100%); padding: 28px 32px; text-align: left;">
                             <div style="font-size: 20px; font-weight: 800; color: #FFFFFF; letter-spacing: -0.5px;">
-                                <span style="color: #6366F1;">DROPANA</span> FINTECH
+                                <span style="color: #6366F1;">BOLIDROP</span> FINTECH
                             </div>
                             <div style="font-size: 12px; color: #94A3B8; margin-top: 4px;">
                                 Mesa de Pagos & Liquidaciones a Vendedores Bolivia
@@ -120,7 +120,7 @@
                     <!-- Footer -->
                     <tr>
                         <td style="background-color: #F1F5F9; border-top: 1px solid #E2E8F0; padding: 20px 32px; text-align: center; font-size: 11px; color: #64748B;">
-                            <div>Dropana FinTech Logística Bolivia S.R.L. • Mesa Central de Conciliación</div>
+                            <div>Bolidrop FinTech Logística Bolivia S.R.L. • Mesa Central de Conciliación</div>
                             <div style="margin-top: 4px;">Notificación enviada al Administrador: <strong style="color: #334155;">{{ $adminEmail }}</strong></div>
                         </td>
                     </tr>

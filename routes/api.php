@@ -51,8 +51,11 @@ Route::prefix('v1')->group(function () {
                 $q->where('tracking_number', $guide)
                   ->orWhere('order_number', $guide)
                   ->orWhere('tracking_number', $normalizedDex)
-                  ->orWhere('order_number', $normalizedBo)
-                  ->orWhere('order_number', 'LIKE', '%' . $rawSuffix);
+                  ->orWhere('order_number', $normalizedBo);
+
+                if (strlen($rawSuffix) >= 4) {
+                    $q->orWhere('order_number', 'LIKE', '%' . $rawSuffix);
+                }
             })
             ->with(['items.product', 'carrier', 'warehouse'])
             ->first();

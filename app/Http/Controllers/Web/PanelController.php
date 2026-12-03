@@ -415,8 +415,10 @@ class PanelController extends Controller
         $carrierUser = $authUser->isCarrier()
             ? $authUser
             : (User::whereIn('role', ['carrier', 'carrier_agent'])->first() ?? $authUser);
-        $carrier = Carrier::first();
-        $allCarriers = Carrier::all();
+        $carrier = Carrier::where('code', 'dex_bolivia')->first()
+            ?? Carrier::where('is_active', true)->orderBy('created_at')->first()
+            ?? Carrier::first();
+        $allCarriers = Carrier::orderBy('created_at')->get();
 
         $stats = [
             'total_assigned'    => Order::whereIn('status', ['dispatched', 'delivered', 'failed_delivery'])->count(),
@@ -433,14 +435,15 @@ class PanelController extends Controller
             ->get();
 
         $recentDelivered = Order::with(['items.product', 'dropshipper'])
-            ->where('status', 'delivered')
+            ->whereIn('status', ['delivered', 'settled'])
             ->latest('delivered_at')
             ->limit(5)
             ->get();
 
+        // Incluir todos los pedidos entregados/liquidados sin rendición de caja asociada (consistente con Hoja de Ruta)
         $deliveredOrdersToSettle = Order::whereIn('status', ['delivered', 'settled'])
             ->whereNull('carrier_cash_settlement_id')
-            ->when($carrier, fn($q) => $q->where('carrier_id', $carrier->id))
+            ->when($request->filled('carrier_id'), fn($q) => $q->where('carrier_id', $request->input('carrier_id')))
             ->latest()
             ->get();
 

@@ -23,7 +23,7 @@ class WalletWithdrawalRequestedMail extends Mailable
     public function envelope(): Envelope
     {
         return new Envelope(
-            subject: "💸 [Dropana Retiro] Solicitud de Retiro #{$this->withdrawal->withdrawal_number} - Bs. " . number_format((float) $this->withdrawal->amount_bob, 2),
+            subject: "💸 [Bolidrop Retiro] Solicitud de Retiro #{$this->withdrawal->withdrawal_number} - Bs. " . number_format((float) $this->withdrawal->amount_bob, 2),
         );
     }
 

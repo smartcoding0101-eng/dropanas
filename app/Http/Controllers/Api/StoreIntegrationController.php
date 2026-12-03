@@ -89,6 +89,14 @@ class StoreIntegrationController extends Controller
             return response()->json(['status' => 'error', 'message' => 'Integración no encontrada o inactiva.'], 404);
         }
 
+        // Validación criptográfica HMAC si la tienda configuró api_secret y envía cabecera de firma
+        if (!empty($integration->api_secret) && $request->hasHeader('X-Shopify-Hmac-Sha256')) {
+            $computed = base64_encode(hash_hmac('sha256', $request->getContent(), $integration->api_secret, true));
+            if (!hash_equals($computed, (string) $request->header('X-Shopify-Hmac-Sha256'))) {
+                return response()->json(['status' => 'error', 'message' => 'Firma HMAC de Shopify inválida.'], 401);
+            }
+        }
+
         $eventType = $request->header('X-Shopify-Topic', 'orders/create');
         $payload = $request->all();
 
@@ -121,6 +129,14 @@ class StoreIntegrationController extends Controller
 
         if (!$integration) {
             return response()->json(['status' => 'error', 'message' => 'Integración no encontrada o inactiva.'], 404);
+        }
+
+        // Validación criptográfica HMAC si WooCommerce configuró api_secret y envía firma
+        if (!empty($integration->api_secret) && $request->hasHeader('X-WC-Webhook-Signature')) {
+            $computed = base64_encode(hash_hmac('sha256', $request->getContent(), $integration->api_secret, true));
+            if (!hash_equals($computed, (string) $request->header('X-WC-Webhook-Signature'))) {
+                return response()->json(['status' => 'error', 'message' => 'Firma HMAC de WooCommerce inválida.'], 401);
+            }
         }
 
         $eventType = $request->header('X-WC-Webhook-Topic', 'woocommerce_order_created');

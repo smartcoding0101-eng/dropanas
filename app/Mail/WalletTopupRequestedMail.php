@@ -23,7 +23,7 @@ class WalletTopupRequestedMail extends Mailable
     public function envelope(): Envelope
     {
         return new Envelope(
-            subject: "🔔 [Dropana FinTech] Nueva Solicitud de Recarga #{$this->topup->topup_number} - Bs. " . number_format((float) $this->topup->amount_bob, 2),
+            subject: "🔔 [Bolidrop FinTech] Nueva Solicitud de Recarga #{$this->topup->topup_number} - Bs. " . number_format((float) $this->topup->amount_bob, 2),
         );
     }
 

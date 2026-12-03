@@ -99,7 +99,7 @@ class FintechWalletController extends Controller
     {
         $admin = Auth::user();
         $this->ensureAdmin($admin);
-        $topup = WalletTopup::findOrFail($id);
+        $topup = WalletTopup::when($admin->tenant_id, fn ($q) => $q->where('tenant_id', $admin->tenant_id))->findOrFail($id);
 
         try {
             $this->topupService->approveTopup($topup, $admin, $request->input('notes'));
@@ -127,7 +127,7 @@ class FintechWalletController extends Controller
     {
         $admin = Auth::user();
         $this->ensureAdmin($admin);
-        $topup = WalletTopup::findOrFail($id);
+        $topup = WalletTopup::when($admin->tenant_id, fn ($q) => $q->where('tenant_id', $admin->tenant_id))->findOrFail($id);
 
         $reason = $request->input('reason', 'Comprobante no válido o depósito no verificado en cuenta bancaria.');
 
@@ -151,7 +151,7 @@ class FintechWalletController extends Controller
     }
 
     /**
-     * Courier envía la rendición de caja de su ruta con el comprobante de depósito a Dropana.
+     * Courier envía la rendición de caja de su ruta con el comprobante de depósito a Bolidrop.
      */
     public function submitCarrierSettlement(Request $request): JsonResponse|RedirectResponse
     {
@@ -284,12 +284,16 @@ class FintechWalletController extends Controller
     }
 
     /**
-     * Admin actualiza la configuración de comisiones Dropana (5 Bs modificable) y datos bancarios.
+     * Admin actualiza la configuración de comisiones Bolidrop (5 Bs modificable) y datos bancarios.
      */
     public function updateFinancialSettings(Request $request): JsonResponse|RedirectResponse
     {
         $admin = Auth::user();
         $this->ensureAdmin($admin);
+
+        if (!$request->filled('bank_account_name') && $request->filled('bank_account_holder')) {
+            $request->merge(['bank_account_name' => $request->input('bank_account_holder')]);
+        }
 
         $validated = $request->validate([
             'seller_commission_bob'   => 'nullable|numeric|min:0',
@@ -321,7 +325,7 @@ class FintechWalletController extends Controller
         if ($request->wantsJson()) {
             return response()->json([
                 'status'  => 'success',
-                'message' => 'Configuración de comisiones de Dropana actualizada correctamente.',
+                'message' => 'Configuración de comisiones de Bolidrop actualizada correctamente.',
                 'data'    => $settings,
             ]);
         }

@@ -43,6 +43,21 @@ class StoreWebhookProcessorService
             return $log;
         }
 
+        // Idempotencia: evitar pedidos duplicados por reintentos de Shopify
+        $alreadyProcessed = StoreWebhookLog::where('store_integration_id', $integration->id)
+            ->where('external_order_id', $externalOrderId)
+            ->where('status', 'processed')
+            ->whereNotNull('order_id')
+            ->first();
+        if ($alreadyProcessed) {
+            $log->update([
+                'status'        => 'ignored',
+                'order_id'      => $alreadyProcessed->order_id,
+                'error_message' => "Pedido externo #{$externalOrderId} ya fue procesado anteriormente (idempotencia).",
+            ]);
+            return $log;
+        }
+
         // Extracción de datos del cliente boliviano
         $shipping = $payload['shipping_address'] ?? $payload['customer']['default_address'] ?? [];
         $customerName = trim(($shipping['first_name'] ?? '') . ' ' . ($shipping['last_name'] ?? '')) ?: ($payload['customer']['first_name'] ?? 'Cliente Shopify');
@@ -51,9 +66,14 @@ class StoreWebhookProcessorService
         $city = $shipping['city'] ?? $department;
         $address = trim(($shipping['address1'] ?? '') . ' ' . ($shipping['address2'] ?? '')) ?: 'Dirección no especificada';
 
-        // Buscar bodega y courier predeterminados
-        $warehouse = Warehouse::first();
-        $carrier = Carrier::first();
+        // Buscar bodega y courier predeterminados del mismo tenant
+        $warehouse = Warehouse::where('tenant_id', $integration->tenant_id)->where('is_active', true)->first() ?? Warehouse::first();
+        $carrier = Carrier::where('tenant_id', $integration->tenant_id)->where('is_active', true)->first() ?? Carrier::first();
+
+        if (!$warehouse) {
+            $log->update(['status' => 'failed', 'error_message' => 'No existe una bodega activa configurada para asignar el pedido.']);
+            return $log;
+        }
 
         // Extraer items
         $lineItems = $payload['line_items'] ?? [];
@@ -74,21 +94,23 @@ class StoreWebhookProcessorService
                 $product = null;
 
                 if ($sku) {
-                    $product = Product::where('sku', $sku)->first();
+                    $product = Product::where('tenant_id', $integration->tenant_id)->where('sku', $sku)->first();
                 }
 
                 if (!$product) {
-                    // Si no encuentra por SKU, busca por título o toma el primer producto publicado
-                    $product = Product::where('title', 'like', '%' . ($item['title'] ?? '') . '%')->first()
-                        ?? Product::where('status', 'published')->first();
+                    // Si no encuentra por SKU, busca por nombre o toma el primer producto publicado del tenant
+                    $product = Product::where('tenant_id', $integration->tenant_id)
+                            ->where('name', 'like', '%' . ($item['title'] ?? '') . '%')->first()
+                        ?? Product::where('tenant_id', $integration->tenant_id)
+                            ->where('status', 'published')->first();
                 }
 
-                $quantity = (int) ($item['quantity'] ?? 1);
+                $quantity = max(1, (int) ($item['quantity'] ?? 1));
                 $unitPriceBob = (float) ($item['price'] ?? 0);
                 if ($unitPriceBob <= 0 && $product) {
-                    $unitPriceBob = (float) $product->suggested_retail_price_bob;
+                    $unitPriceBob = (float) $product->suggested_price_bob;
                 }
-                $unitCostBob = $product ? (float) $product->wholesale_price_bob : ($unitPriceBob * 0.6);
+                $unitCostBob = $product ? (float) $product->cost_price_bob : ($unitPriceBob * 0.6);
 
                 $totalCostBob += ($unitCostBob * $quantity);
                 if ($totalAmountBob <= 0) {
@@ -100,20 +122,20 @@ class StoreWebhookProcessorService
                     'quantity'       => $quantity,
                     'unit_price_bob' => $unitPriceBob,
                     'unit_cost_bob'  => $unitCostBob,
-                    'title'          => $item['title'] ?? ($product ? $product->title : 'Producto Importado'),
+                    'title'          => $item['title'] ?? ($product ? $product->name : 'Producto Importado'),
                 ];
             }
 
             $shippingFeeBob = 25.00; // Tarifa estándar courier Bolivia
             $platformFeeBob = round(($totalAmountBob * 0.05) + 2.00, 2); // Estimación inicial
-            $dropshipperProfitBob = $totalAmountBob - $totalCostBob - $shippingFeeBob - $platformFeeBob;
+            $dropshipperProfitBob = max(0, round($totalAmountBob - $totalCostBob - $shippingFeeBob - $platformFeeBob, 2));
 
             // Creación del Pedido en Bolidrop Bolivia
             $orderNumber = 'SHP-' . ($payload['order_number'] ?? rand(1000, 9999));
             $order = Order::create([
                 'tenant_id'              => $integration->tenant_id,
                 'dropshipper_id'         => $integration->dropshipper_id,
-                'warehouse_id'           => $warehouse ? $warehouse->id : Str::uuid(),
+                'warehouse_id'           => $warehouse->id,
                 'carrier_id'             => $carrier ? $carrier->id : null,
                 'order_number'           => $orderNumber,
                 'customer_name'          => $customerName,
@@ -144,16 +166,16 @@ class StoreWebhookProcessorService
                 ]);
             }
 
-            $order->load('items');
+            $order->load(['items', 'warehouse']);
             $actualPlatformFee = $this->commissionEngine->calculatePlatformFee($order);
             $order->platform_fee_bob = $actualPlatformFee;
-            $order->dropshipper_profit_bob = $totalAmountBob - $totalCostBob - $shippingFeeBob - $actualPlatformFee;
+            $order->dropshipper_profit_bob = max(0, round($totalAmountBob - $totalCostBob - $shippingFeeBob - $actualPlatformFee, 2));
             $order->save();
 
             // Si auto_dispatch está activo, generar guía con DEX Bolivia
             if ($integration->auto_dispatch && $carrier) {
-                $shipment = $this->dexAdapter->createShipment($order);
-                $order->tracking_number = $shipment['tracking_number'] ?? ('DEX-' . strtoupper(Str::random(8)));
+                $waybill = $this->dexAdapter->generateWaybill($order);
+                $order->tracking_number = $waybill['waybill_number'] ?? ('DEX-' . strtoupper(Str::random(8)));
                 $order->dispatched_at = now();
                 $order->save();
             }
@@ -195,6 +217,21 @@ class StoreWebhookProcessorService
             'payload'              => $payload,
         ]);
 
+        // Idempotencia: evitar pedidos duplicados por reintentos de WooCommerce
+        $alreadyProcessed = StoreWebhookLog::where('store_integration_id', $integration->id)
+            ->where('external_order_id', $externalOrderId)
+            ->where('status', 'processed')
+            ->whereNotNull('order_id')
+            ->first();
+        if ($alreadyProcessed) {
+            $log->update([
+                'status'        => 'ignored',
+                'order_id'      => $alreadyProcessed->order_id,
+                'error_message' => "Pedido externo #{$externalOrderId} ya fue procesado anteriormente (idempotencia).",
+            ]);
+            return $log;
+        }
+
         $shipping = $payload['shipping'] ?? $payload['billing'] ?? [];
         $customerName = trim(($shipping['first_name'] ?? '') . ' ' . ($shipping['last_name'] ?? '')) ?: 'Cliente WooCommerce';
         $customerPhone = $payload['billing']['phone'] ?? '+591 70000000';
@@ -202,9 +239,14 @@ class StoreWebhookProcessorService
         $city = $shipping['city'] ?? $department;
         $address = trim(($shipping['address_1'] ?? '') . ' ' . ($shipping['address_2'] ?? '')) ?: 'Dirección no especificada';
 
-        $warehouse = Warehouse::first();
-        $carrier = Carrier::first();
+        $warehouse = Warehouse::where('tenant_id', $integration->tenant_id)->where('is_active', true)->first() ?? Warehouse::first();
+        $carrier = Carrier::where('tenant_id', $integration->tenant_id)->where('is_active', true)->first() ?? Carrier::first();
         $lineItems = $payload['line_items'] ?? [];
+
+        if (!$warehouse) {
+            $log->update(['status' => 'failed', 'error_message' => 'No existe una bodega activa configurada para asignar el pedido.']);
+            return $log;
+        }
 
         if (empty($lineItems)) {
             $log->update(['status' => 'failed', 'error_message' => 'El pedido de WooCommerce no contiene productos.']);
@@ -220,19 +262,21 @@ class StoreWebhookProcessorService
 
             foreach ($lineItems as $item) {
                 $sku = $item['sku'] ?? null;
-                $product = $sku ? Product::where('sku', $sku)->first() : null;
+                $product = $sku ? Product::where('tenant_id', $integration->tenant_id)->where('sku', $sku)->first() : null;
 
                 if (!$product) {
-                    $product = Product::where('title', 'like', '%' . ($item['name'] ?? '') . '%')->first()
-                        ?? Product::where('status', 'published')->first();
+                    $product = Product::where('tenant_id', $integration->tenant_id)
+                            ->where('name', 'like', '%' . ($item['name'] ?? '') . '%')->first()
+                        ?? Product::where('tenant_id', $integration->tenant_id)
+                            ->where('status', 'published')->first();
                 }
 
-                $quantity = (int) ($item['quantity'] ?? 1);
+                $quantity = max(1, (int) ($item['quantity'] ?? 1));
                 $unitPriceBob = (float) ($item['price'] ?? ($item['total'] / max($quantity, 1)));
                 if ($unitPriceBob <= 0 && $product) {
-                    $unitPriceBob = (float) $product->suggested_retail_price_bob;
+                    $unitPriceBob = (float) $product->suggested_price_bob;
                 }
-                $unitCostBob = $product ? (float) $product->wholesale_price_bob : ($unitPriceBob * 0.6);
+                $unitCostBob = $product ? (float) $product->cost_price_bob : ($unitPriceBob * 0.6);
 
                 $totalCostBob += ($unitCostBob * $quantity);
                 if ($totalAmountBob <= 0) {
@@ -250,13 +294,13 @@ class StoreWebhookProcessorService
 
             $shippingFeeBob = 25.00;
             $platformFeeBob = round(($totalAmountBob * 0.05) + 2.00, 2);
-            $dropshipperProfitBob = $totalAmountBob - $totalCostBob - $shippingFeeBob - $platformFeeBob;
+            $dropshipperProfitBob = max(0, round($totalAmountBob - $totalCostBob - $shippingFeeBob - $platformFeeBob, 2));
             $orderNumber = 'WC-' . ($payload['id'] ?? rand(1000, 9999));
 
             $order = Order::create([
                 'tenant_id'              => $integration->tenant_id,
                 'dropshipper_id'         => $integration->dropshipper_id,
-                'warehouse_id'           => $warehouse ? $warehouse->id : Str::uuid(),
+                'warehouse_id'           => $warehouse->id,
                 'carrier_id'             => $carrier ? $carrier->id : null,
                 'order_number'           => $orderNumber,
                 'customer_name'          => $customerName,
@@ -287,15 +331,15 @@ class StoreWebhookProcessorService
                 ]);
             }
 
-            $order->load('items');
+            $order->load(['items', 'warehouse']);
             $actualPlatformFee = $this->commissionEngine->calculatePlatformFee($order);
             $order->platform_fee_bob = $actualPlatformFee;
-            $order->dropshipper_profit_bob = $totalAmountBob - $totalCostBob - $shippingFeeBob - $actualPlatformFee;
+            $order->dropshipper_profit_bob = max(0, round($totalAmountBob - $totalCostBob - $shippingFeeBob - $actualPlatformFee, 2));
             $order->save();
 
             if ($integration->auto_dispatch && $carrier) {
-                $shipment = $this->dexAdapter->createShipment($order);
-                $order->tracking_number = $shipment['tracking_number'] ?? ('DEX-' . strtoupper(Str::random(8)));
+                $waybill = $this->dexAdapter->generateWaybill($order);
+                $order->tracking_number = $waybill['waybill_number'] ?? ('DEX-' . strtoupper(Str::random(8)));
                 $order->dispatched_at = now();
                 $order->save();
             }

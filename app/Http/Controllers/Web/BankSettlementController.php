@@ -35,9 +35,10 @@ class BankSettlementController extends Controller
         $banks   = BankSettlementBatch::BANKS;
         $statuses= BankSettlementBatch::STATUSES;
 
-        // Contar retiros pendientes (aún sin batch) para mostrar la alerta de acción
+        // Contar retiros pendientes (aún sin batch, excluyendo asientos informativos de monto 0)
         $pendingCount = \App\Models\WalletTransaction::where('tenant_id', $tenantId)
-            ->where('transaction_type', 'withdrawal')
+            ->whereIn('transaction_type', ['withdrawal', 'withdrawal_request'])
+            ->where('amount', '<', 0)
             ->whereNull('bank_settlement_batch_id')
             ->count();
 
@@ -152,21 +153,18 @@ class BankSettlementController extends Controller
 
     private function resolveTenantId(): string
     {
-        if (auth()->check() && auth()->user()->tenant_id) {
-            return auth()->user()->tenant_id;
-        }
-
-        return \App\Models\Tenant::first()?->id ?? '';
+        $user = $this->resolveUser();
+        return (string) ($user->tenant_id ?? \App\Models\Tenant::first()?->id ?? '');
     }
 
     private function resolveUser(): \App\Models\User
     {
-        if (auth()->check()) {
-            return auth()->user();
+        $user = auth()->user();
+        if (!$user || !$user->isAdmin()) {
+            abort(403, 'Acceso restringido a Administradores de Bolidrop.');
         }
 
-        return \App\Models\User::where('role', 'tenant_admin')->first()
-            ?? \App\Models\User::firstOrFail();
+        return $user;
     }
 }
 

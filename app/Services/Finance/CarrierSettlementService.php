@@ -14,7 +14,7 @@ use RuntimeException;
 class CarrierSettlementService
 {
     /**
-     * El courier motorizado crea una rendición de caja con el lote de pedidos entregados y el comprobante de depósito a Dropana.
+     * El courier motorizado crea una rendición de caja con el lote de pedidos entregados y el comprobante de depósito a Bolidrop.
      */
     public function submitRouteSettlement(
         User|Carrier $carrier,
@@ -67,6 +67,16 @@ class CarrierSettlementService
                 );
             }
 
+            $expectedNetIfRetained = round(max(0, $totalCollected - $feesEarned), 2);
+            $matchesNetRetained    = abs($netDeposit - $expectedNetIfRetained) <= 0.05;
+            $matchesFullDeposit    = abs($netDeposit - $totalCollected) <= 0.05;
+
+            if (!$matchesNetRetained && !$matchesFullDeposit) {
+                throw new RuntimeException(
+                    "El depósito neto declarado (Bs. {$netDeposit}) no cuadra con el recaudo (Bs. {$totalCollected}) ni con el neto descontando flete (Bs. {$expectedNetIfRetained})."
+                );
+            }
+
             $receiptPath = null;
             if ($receiptFile) {
                 $receiptPath = $receiptFile->store("carrier_settlements/{$carrier->tenant_id}", 'public');
@@ -96,7 +106,7 @@ class CarrierSettlementService
     }
 
     /**
-     * El Administrador aprueba la rendición del courier tras verificar el ingreso bancario en la cuenta de Dropana.
+     * El Administrador aprueba la rendición del courier tras verificar el ingreso bancario en la cuenta de Bolidrop.
      * En este acto, se liberan y dispersan todos los fondos a las partes (Cámara de Compensación).
      */
     public function approveSettlement(CarrierCashSettlement $settlement, User $admin): CarrierCashSettlement
@@ -188,7 +198,7 @@ class CarrierSettlementService
                         'balance_after'    => $providerWallet->balance_available,
                         'reference_type'   => 'order',
                         'reference_id'     => $order->id,
-                        'description'      => "Liquidación costo de venta pedido #{$order->order_number} (Costo: Bs. {$costPayout} - Fee Dropana: Bs. {$feePerProvider})",
+                        'description'      => "Liquidación costo de venta pedido #{$order->order_number} (Costo: Bs. {$costPayout} - Fee Bolidrop: Bs. {$feePerProvider})",
                         'notes'            => "Acreditado a cuenta de proveedor",
                     ]);
                 }
@@ -212,20 +222,32 @@ class CarrierSettlementService
                 $shippingFee = (float) $order->shipping_fee_bob;
 
                 if ($retainedNetInStreet) {
-                    // Si el chofer ya retuvo el flete en mano descontándolo del depósito, registramos el asiento contable de compensación (Zero Drift)
+                    // Partida doble (Zero-Drift real): se registra el ingreso de flete ganado y la contrapartida por retención en efectivo en calle
                     WalletTransaction::create([
                         'tenant_id'        => $tenantId,
                         'wallet_id'        => $carrierWallet->id,
                         'transaction_type' => 'carrier_fee_payout',
                         'amount'           => $shippingFee,
-                        'balance_after'    => $carrierWallet->balance_available,
+                        'balance_after'    => round((float) $carrierWallet->balance_available + $shippingFee, 2),
                         'reference_type'   => 'order',
                         'reference_id'     => $order->id,
-                        'description'      => "Flete ganado pedido #{$order->order_number} (Compensado en mano en rendición #{$freshSettlement->settlement_number})",
-                        'notes'            => "Retenido directamente del efectivo cobrado en calle",
+                        'description'      => "Flete ganado pedido #{$order->order_number} (Rendición #{$freshSettlement->settlement_number})",
+                        'notes'            => "Flete devengado por entrega COD exitosa",
+                    ]);
+
+                    WalletTransaction::create([
+                        'tenant_id'        => $tenantId,
+                        'wallet_id'        => $carrierWallet->id,
+                        'transaction_type' => 'carrier_cash_retention',
+                        'amount'           => -$shippingFee,
+                        'balance_after'    => (float) $carrierWallet->balance_available,
+                        'reference_type'   => 'carrier_settlement',
+                        'reference_id'     => $freshSettlement->id,
+                        'description'      => "Compensación de flete retenido en efectivo en calle — Pedido #{$order->order_number} (#{$freshSettlement->settlement_number})",
+                        'notes'            => "Descontado directamente del recaudo COD entregado en mano (Saldo neto billetera invariante)",
                     ]);
                 } else {
-                    // Si el chofer depositó el 100% íntegro a Dropana, se le abona a su saldo disponible
+                    // Si el chofer depositó el 100% íntegro a Bolidrop, se le abona a su saldo disponible
                     $carrierWallet->balance_available += $shippingFee;
                     $carrierWallet->save();
 

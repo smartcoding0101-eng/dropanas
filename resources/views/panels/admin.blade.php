@@ -317,7 +317,7 @@
     </div>
 
     <!-- ===================================================================== -->
-    <!-- DROPANA FINTECH CLEARING HOUSE: RECARGAS, RENDICIONES & COMISIONES    -->
+    <!-- BOLIDROP FINTECH CLEARING HOUSE: RECARGAS, RENDICIONES & COMISIONES    -->
     <!-- ===================================================================== -->
     <div id="fintech-clearing-hub" class="bg-white rounded-2xl border border-slate-200/80 shadow-sm overflow-hidden"
          x-data="{ activeFinTab: 'topups' }">
@@ -328,7 +328,7 @@
                 </div>
                 <div>
                     <h3 class="text-base font-extrabold text-[#0F172A] font-heading flex items-center gap-2">
-                        <span>Dropana FinTech Central Clearing House</span>
+                        <span>Bolidrop FinTech Central Clearing House</span>
                         <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-indigo-50 text-indigo-700 border border-indigo-200">Billeteras &amp; Rendición COD</span>
                     </h3>
                     <p class="text-xs text-slate-500">Aprobación de recargas prepago, liquidaciones de recaudo courier y control de comisiones (5 Bs)</p>
@@ -362,7 +362,7 @@
                     :class="activeFinTab === 'settings' ? 'bg-white text-indigo-700 shadow-xs font-bold' : 'text-slate-600 hover:text-slate-900 font-semibold'"
                     class="px-3 py-1.5 rounded-lg text-xs transition flex items-center gap-1.5 cursor-pointer">
                     <i class="fa-solid fa-sliders text-amber-500"></i>
-                    <span>Comisiones Dropana (5 Bs)</span>
+                    <span>Comisiones Bolidrop (5 Bs)</span>
                 </button>
             </div>
         </div>
@@ -543,7 +543,7 @@
                         <th class="py-3 px-4">Fecha</th>
                         <th class="py-3 px-4 text-right">Recaudo Total</th>
                         <th class="py-3 px-4 text-right">Fletes Retenidos</th>
-                        <th class="py-3 px-4 text-right">Depósito Neto Dropana</th>
+                        <th class="py-3 px-4 text-right">Depósito Neto Bolidrop</th>
                         <th class="py-3 px-4">Comprobante</th>
                         <th class="py-3 px-4 text-center">Acciones de Liquidación</th>
                     </tr>
@@ -607,17 +607,17 @@
             </table>
         </div>
 
-        <!-- TAB 3: CONFIGURACIÓN DE COMISIONES DROPANA (5 Bs) -->
+        <!-- TAB 3: CONFIGURACIÓN DE COMISIONES BOLIDROP (5 Bs) -->
         <div x-show="activeFinTab === 'settings'" class="p-6">
             <form action="{{ route('admin.fintech.settings.update') }}" method="POST" enctype="multipart/form-data" class="max-w-3xl space-y-5">
                 @csrf
                 <div class="p-4 bg-indigo-50/70 rounded-xl border border-indigo-200/80 text-xs text-indigo-950 space-y-1">
                     <div class="font-bold flex items-center gap-1.5 text-sm">
                         <i class="fa-solid fa-circle-info text-indigo-600"></i>
-                        <span>Reglas de Monetización Dropana FinTech:</span>
+                        <span>Reglas de Monetización Bolidrop FinTech:</span>
                     </div>
                     <p class="text-[11px] leading-relaxed text-indigo-900">
-                        Por cada transacción/pedido exitoso, la plataforma cobra una comisión configurable tanto al <strong>vendedor dropshipper</strong> (por venta realizada) como al <strong>proveedor mayorista</strong> (por liquidación de producto). El valor base inicial es de <strong>5.00 Bs</strong> para cada parte (total 10.00 Bs de margen para Dropana).
+                        Por cada transacción/pedido exitoso, la plataforma cobra una comisión configurable tanto al <strong>vendedor dropshipper</strong> (por venta realizada) como al <strong>proveedor mayorista</strong> (por liquidación de producto). El valor base inicial es de <strong>5.00 Bs</strong> para cada parte (total 10.00 Bs de margen para Bolidrop).
                     </p>
                 </div>
 
@@ -650,7 +650,7 @@
                 </div>
 
                 <div class="pt-2 border-t border-slate-100 space-y-4">
-                    <h4 class="text-xs font-bold text-slate-800 uppercase tracking-wider">Datos Bancarios para Recaudaciones y Recargas Dropana</h4>
+                    <h4 class="text-xs font-bold text-slate-800 uppercase tracking-wider">Datos Bancarios para Recaudaciones y Recargas Bolidrop</h4>
                     
                     <div>
                         <label class="block text-[11px] font-bold text-slate-700 mb-1">Correo Electrónico para Recibir Solicitudes (Admin):</label>
@@ -672,7 +672,7 @@
                         </div>
                         <div>
                             <label class="block text-[11px] font-bold text-slate-600 mb-1">Titular de la Cuenta:</label>
-                            <input type="text" name="bank_account_holder" value="{{ $financialSettings->bank_account_holder ?? 'Dropana FinTech Logística Bolivia S.R.L.' }}"
+                            <input type="text" name="bank_account_name" value="{{ $financialSettings->bank_account_name ?? 'Bolidrop FinTech Logística Bolivia S.R.L.' }}"
                                 class="w-full p-2.5 rounded-xl border border-slate-200 text-xs bg-slate-50 focus:bg-white focus:outline-none focus:border-indigo-500">
                         </div>
                     </div>

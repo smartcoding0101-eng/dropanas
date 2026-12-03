@@ -44,11 +44,11 @@ class FinancialSetting extends Model
             [
                 'seller_commission_bob'   => 5.00,
                 'provider_commission_bob' => 5.00,
-                'bank_account_name'       => 'Dropana Bolivia S.R.L.',
+                'bank_account_name'       => 'Bolidrop Bolivia S.R.L.',
                 'bank_name'               => 'Banco Nacional de Bolivia / BCP (QR Simple)',
                 'bank_account_number'     => '1000-482910-BOB',
                 'admin_notification_email'=> 'admin@bolidrop.bo',
-                'recharge_instructions'   => 'Escanea el código QR oficial de Dropana desde tu app bancaria (BCP, BNB, Banco Unión, GanaMóvil). Una vez realizada la transferencia, sube la captura de pantalla o comprobante junto con el código de referencia para que el Administrador active tu saldo.',
+                'recharge_instructions'   => 'Escanea el código QR oficial de Bolidrop desde tu app bancaria (BCP, BNB, Banco Unión, GanaMóvil). Una vez realizada la transferencia, sube la captura de pantalla o comprobante junto con el código de referencia para que el Administrador active tu saldo.',
             ]
         );
     }
@@ -71,14 +71,14 @@ class FinancialSetting extends Model
             return asset('storage/' . $this->qr_deposit_image_url);
         }
 
-        // QR oficial predeterminado Dropana FinTech Bolivia (EMVCo interoperable Simple ACH)
+        // QR oficial predeterminado Bolidrop FinTech Bolivia (EMVCo interoperable Simple ACH)
         $qrPayload = json_encode([
             'country'        => 'BO',
             'currency'       => 'BOB',
-            'beneficiary'    => $this->bank_account_name ?? 'Dropana Bolivia S.R.L.',
+            'beneficiary'    => $this->bank_account_name ?? 'Bolidrop Bolivia S.R.L.',
             'bank'           => $this->bank_name ?? 'Banco Nacional de Bolivia / BCP (QR Simple)',
             'account'        => $this->bank_account_number ?? '1000-482910-BOB',
-            'concept'        => 'Recarga Billetera Dropana Prepago',
+            'concept'        => 'Recarga Billetera Bolidrop Prepago',
             'admin_contact'  => $this->getEffectiveAdminEmail(),
         ]);
 

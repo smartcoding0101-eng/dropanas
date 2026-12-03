@@ -49,7 +49,7 @@ class OrderPrepaymentService
             if ((float) $wallet->balance_available < $requiredTotal) {
                 $deficit = round($requiredTotal - (float) $wallet->balance_available, 2);
                 throw new RuntimeException(
-                    "Saldo insuficiente en tu billetera Dropana para activar este pedido. " .
+                    "Saldo insuficiente en tu billetera Bolidrop para activar este pedido. " .
                     "Requieres: Bs. {$requiredTotal} (Costo: {$productCost} + Flete: {$shippingFee} + Comisión: {$sellerFee}). " .
                     "Saldo actual: Bs. {$wallet->balance_available}. Te faltan Bs. {$deficit}. " .
                     "Por favor solicita una recarga de saldo mediante QR o transferencia al Administrador."
@@ -69,7 +69,7 @@ class OrderPrepaymentService
                 'balance_after'    => $wallet->balance_available,
                 'reference_type'   => 'order',
                 'reference_id'     => $freshOrder->id,
-                'description'      => "Prepago obligatorio pedido #{$freshOrder->order_number} (Costo: Bs. {$productCost} + Flete: Bs. {$shippingFee} + Fee Dropana: Bs. {$sellerFee})",
+                'description'      => "Prepago obligatorio pedido #{$freshOrder->order_number} (Costo: Bs. {$productCost} + Flete: Bs. {$shippingFee} + Fee Bolidrop: Bs. {$sellerFee})",
                 'notes'            => 'Fondos en custodia hasta entrega del repartidor',
             ]);
 

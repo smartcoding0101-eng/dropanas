@@ -221,11 +221,24 @@ class OrderController extends Controller
     }
 
     /**
-     * Consulta del estado del pedido y seguimiento.
+     * Consulta del estado del pedido y seguimiento (con protección estricta anti-IDOR / BOLA).
      */
-    public function show(string $id): JsonResponse
+    public function show(Request $request, string $id): JsonResponse
     {
+        $user = $request->user();
         $order = Order::with(['items.product', 'carrier', 'warehouse'])->findOrFail($id);
+
+        $authorized = $user->isAdmin()
+            || ($user->isDropshipper() && (string) $order->dropshipper_id === (string) $user->id)
+            || ($user->isProvider() && $order->items->contains(fn ($item) => (string) $item->provider_id === (string) $user->id))
+            || ($user->isCarrier() && (string) $order->tenant_id === (string) $user->tenant_id);
+
+        if (!$authorized) {
+            return response()->json([
+                'status'  => 'error',
+                'message' => 'No tienes permiso para consultar este pedido.',
+            ], 403);
+        }
 
         return response()->json([
             'status' => 'success',

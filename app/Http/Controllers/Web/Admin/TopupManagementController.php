@@ -23,14 +23,27 @@ class TopupManagementController extends Controller
     ) {}
 
     /**
-     * Centro de Conciliación y Liquidaciones Dropana:
+     * Valida estrictamente que el usuario autenticado sea Administrador (Defense in Depth).
+     */
+    protected function requireAdmin(): User
+    {
+        $admin = Auth::user();
+        if (!$admin || !$admin->isAdmin()) {
+            abort(403, 'Acceso denegado. Exclusivo para Administradores de Bolidrop.');
+        }
+
+        return $admin;
+    }
+
+    /**
+     * Centro de Conciliación y Liquidaciones Bolidrop:
      * Pestaña 1: Solicitudes de Recarga de Saldo (Entradas)
      * Pestaña 2: Solicitudes de Retiro de Fondos (Salidas / Desembolsos)
      */
     public function index(Request $request): View
     {
-        $admin = Auth::user() ?? User::where('role', 'tenant_admin')->first();
-        $tenantId = $admin?->tenant_id ?? \App\Models\Tenant::first()?->id ?? '01a1b1b4-6928-70ba-8267-4008635cb1d0';
+        $admin = $this->requireAdmin();
+        $tenantId = $admin->tenant_id ?? \App\Models\Tenant::first()?->id;
 
         $activeTab = $request->input('tab', 'topups');
         if (!in_array($activeTab, ['topups', 'withdrawals'])) {
@@ -128,11 +141,11 @@ class TopupManagementController extends Controller
      */
     public function approve(Request $request, string $id): JsonResponse|RedirectResponse
     {
-        $admin = Auth::user() ?? User::where('role', 'tenant_admin')->first();
-        $topup = WalletTopup::findOrFail($id);
+        $admin = $this->requireAdmin();
+        $topup = WalletTopup::when($admin->tenant_id, fn ($q) => $q->where('tenant_id', $admin->tenant_id))->findOrFail($id);
 
         try {
-            $notes = $request->input('notes', 'Transferencia verificada y aprobada por Administración Dropana');
+            $notes = $request->input('notes', 'Transferencia verificada y aprobada por Administración Bolidrop');
             $this->topupService->approveTopup($topup, $admin, $notes);
 
             if ($request->wantsJson()) {
@@ -156,8 +169,8 @@ class TopupManagementController extends Controller
      */
     public function reject(Request $request, string $id): JsonResponse|RedirectResponse
     {
-        $admin = Auth::user() ?? User::where('role', 'tenant_admin')->first();
-        $topup = WalletTopup::findOrFail($id);
+        $admin = $this->requireAdmin();
+        $topup = WalletTopup::when($admin->tenant_id, fn ($q) => $q->where('tenant_id', $admin->tenant_id))->findOrFail($id);
 
         $reason = $request->input('reason', 'Comprobante no válido o depósito no encontrado en extracto bancario.');
 
@@ -185,8 +198,8 @@ class TopupManagementController extends Controller
      */
     public function approveWithdrawal(Request $request, string $id): JsonResponse|RedirectResponse
     {
-        $admin = Auth::user() ?? User::where('role', 'tenant_admin')->first();
-        $withdrawal = WalletWithdrawal::findOrFail($id);
+        $admin = $this->requireAdmin();
+        $withdrawal = WalletWithdrawal::when($admin->tenant_id, fn ($q) => $q->where('tenant_id', $admin->tenant_id))->findOrFail($id);
 
         $validated = $request->validate([
             'transfer_reference' => 'required|string|max:100',
@@ -225,8 +238,8 @@ class TopupManagementController extends Controller
      */
     public function rejectWithdrawal(Request $request, string $id): JsonResponse|RedirectResponse
     {
-        $admin = Auth::user() ?? User::where('role', 'tenant_admin')->first();
-        $withdrawal = WalletWithdrawal::findOrFail($id);
+        $admin = $this->requireAdmin();
+        $withdrawal = WalletWithdrawal::when($admin->tenant_id, fn ($q) => $q->where('tenant_id', $admin->tenant_id))->findOrFail($id);
 
         $validated = $request->validate([
             'reason' => 'required|string|max:500',
@@ -256,7 +269,7 @@ class TopupManagementController extends Controller
      */
     public function updateSettings(Request $request): JsonResponse|RedirectResponse
     {
-        $admin = Auth::user() ?? User::where('role', 'tenant_admin')->first();
+        $admin = $this->requireAdmin();
 
         $validated = $request->validate([
             'admin_notification_email' => 'required|email|max:150',

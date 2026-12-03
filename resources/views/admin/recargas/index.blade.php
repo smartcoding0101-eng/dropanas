@@ -10,7 +10,7 @@
         title="Historial de Solicitudes de Recarga & Retiros"
         subtitle="Mesa de liquidación y auditoría: Acreditación de depósitos QR/bancarios y desembolsos de efectivo a vendedores dropshippers."
         icon="fa-solid fa-money-bill-transfer"
-        badge="Dropana FinTech • Mesa de Control de Fondos">
+        badge="Bolidrop FinTech • Mesa de Control de Fondos">
         <x-slot:actions>
             <div class="flex items-center gap-2 flex-wrap">
                 <button type="button" @click="settingsModalOpen = true"
@@ -340,7 +340,7 @@
                                             <!-- Botón Aprobar -->
                                             <form action="{{ route('admin.recargas.approve', $topup->id) }}" method="POST">
                                                 @csrf
-                                                <button type="submit" onclick="return confirm('¿Confirmas que verificaste el abono de Bs. {{ number_format($topup->amount_bob, 2) }} en la cuenta bancaria de Dropana?')"
+                                                <button type="submit" onclick="return confirm('¿Confirmas que verificaste el abono de Bs. {{ number_format($topup->amount_bob, 2) }} en la cuenta bancaria de Bolidrop?')"
                                                     class="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs shadow-xs flex items-center gap-1 transition cursor-pointer"
                                                     title="Acreditar saldo inmediatamente a la billetera">
                                                     <i class="fa-solid fa-check"></i> Aprobar
@@ -927,7 +927,7 @@
                 <div>
                     <label class="block font-bold text-slate-700 mb-1.5">Motivo del rechazo (Se notificará al vendedor):</label>
                     <textarea name="reason" rows="3" required
-                        placeholder="Ej: Número de referencia no encontrado en el extracto bancario de Dropana."
+                        placeholder="Ej: Número de referencia no encontrado en el extracto bancario de Bolidrop."
                         class="w-full p-3 rounded-xl border border-slate-200 bg-slate-50 focus:bg-white text-xs text-slate-800 focus:outline-none focus:border-rose-500"></textarea>
                 </div>
 
@@ -995,7 +995,7 @@
                         <i class="fa-solid fa-envelope absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400"></i>
                         <input type="email" name="admin_notification_email" required
                             value="{{ $financialSettings->getEffectiveAdminEmail() }}"
-                            placeholder="admin@dropana.bo"
+                            placeholder="admin@bolidrop.bo"
                             class="w-full pl-10 pr-4 py-2.5 rounded-xl border border-slate-200 bg-slate-50 focus:bg-white text-slate-800 font-medium focus:outline-none focus:border-indigo-500">
                     </div>
                     <p class="text-[10px] text-slate-500 mt-1">El sistema enviará el voucher y detalles de cada recarga a este correo para su validación.</p>
@@ -1017,7 +1017,7 @@
 
                 <div>
                     <label class="block font-bold text-slate-700 mb-1">Titular de la Cuenta:</label>
-                    <input type="text" name="bank_account_name" required value="{{ $financialSettings->bank_account_name ?? 'Dropana FinTech Logística Bolivia S.R.L.' }}"
+                    <input type="text" name="bank_account_name" required value="{{ $financialSettings->bank_account_name ?? 'Bolidrop FinTech Logística Bolivia S.R.L.' }}"
                         class="w-full p-2.5 rounded-xl border border-slate-200 bg-slate-50 focus:bg-white text-slate-800 focus:outline-none focus:border-indigo-500">
                 </div>
 

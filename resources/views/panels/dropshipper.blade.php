@@ -545,7 +545,7 @@
                         <i class="fa-solid fa-wallet"></i>
                     </div>
                     <div>
-                        <h3 class="font-bold text-slate-900 font-heading text-base leading-tight">Recargar Billetera Dropana</h3>
+                        <h3 class="font-bold text-slate-900 font-heading text-base leading-tight">Recargar Billetera Bolidrop</h3>
                         <p class="text-xs text-slate-500">Saldo disponible actual: <strong class="text-emerald-600 font-mono font-bold">Bs {{ number_format($wallet?->balance_available ?? 0, 2) }}</strong></p>
                     </div>
                 </div>
@@ -572,7 +572,7 @@
 
                         <!-- Tarjeta del Código QR Centrado -->
                         <div class="bg-white p-3 rounded-2xl border border-slate-200 shadow-xs text-center space-y-1.5 mt-3">
-                            <img src="{{ $financialSettings?->getEffectiveQrImageUrl() }}" alt="QR Oficial Dropana"
+                            <img src="{{ $financialSettings?->getEffectiveQrImageUrl() }}" alt="QR Oficial Bolidrop"
                                 class="w-32 h-32 sm:w-36 sm:h-36 mx-auto rounded-xl border border-slate-100 p-1 bg-white object-contain shadow-xs">
                             <div class="text-[11px] font-bold text-slate-800">Escanea desde tu app bancaria</div>
                             <div class="text-[10px] text-slate-500">Banco Unión, BCP, BNB, Bisa, Ganadero o GanaMóvil</div>
@@ -590,12 +590,12 @@
                             </div>
                             <div class="flex justify-between items-center py-0.5 border-b border-slate-200/50">
                                 <span class="text-slate-500">Titular:</span>
-                                <strong class="text-slate-900 text-right">{{ $financialSettings->bank_account_name ?? 'Dropana Bolivia S.R.L.' }}</strong>
+                                <strong class="text-slate-900 text-right">{{ $financialSettings->bank_account_name ?? 'Bolidrop Bolivia S.R.L.' }}</strong>
                             </div>
                             <div class="flex justify-between items-center pt-1">
                                 <span class="text-slate-500">Correo Admin:</span>
                                 <span class="font-mono font-bold text-indigo-700 bg-indigo-50 px-2 py-0.5 rounded-md border border-indigo-100 text-[10px]">
-                                    {{ $financialSettings?->getEffectiveAdminEmail() ?? 'admin@dropana.bo' }}
+                                    {{ $financialSettings?->getEffectiveAdminEmail() ?? 'admin@bolidrop.bo' }}
                                 </span>
                             </div>
                         </div>

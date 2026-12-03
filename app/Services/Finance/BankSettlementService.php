@@ -24,11 +24,13 @@ class BankSettlementService
         ?string $notes = null
     ): BankSettlementBatch {
         return DB::transaction(function () use ($tenantId, $bankName, $processedBy, $notes) {
-            // Buscar retiros pendientes sin batch para este tenant
+            // Buscar retiros pendientes sin batch para este tenant con bloqueo pesimista (excluye asientos informativos de monto 0)
             $pendingWithdrawals = WalletTransaction::query()
                 ->where('tenant_id', $tenantId)
                 ->whereIn('transaction_type', ['withdrawal', 'withdrawal_request'])
+                ->where('amount', '<', 0)
                 ->whereNull('bank_settlement_batch_id')
+                ->lockForUpdate()
                 ->get();
 
             if ($pendingWithdrawals->isEmpty()) {
@@ -61,12 +63,16 @@ class BankSettlementService
      */
     public function markAsProcessing(BankSettlementBatch $batch): BankSettlementBatch
     {
-        if (! $batch->isPending()) {
-            throw new \RuntimeException('El lote no está en estado pendiente.');
-        }
+        return DB::transaction(function () use ($batch) {
+            $fresh = BankSettlementBatch::where('id', $batch->id)->lockForUpdate()->firstOrFail();
 
-        $batch->update(['status' => BankSettlementBatch::STATUS_PROCESSING]);
-        return $batch->fresh();
+            if (! $fresh->isPending()) {
+                throw new \RuntimeException('El lote no está en estado pendiente.');
+            }
+
+            $fresh->update(['status' => BankSettlementBatch::STATUS_PROCESSING]);
+            return $fresh->fresh();
+        });
     }
 
     /**
@@ -79,44 +85,56 @@ class BankSettlementService
         ?string $notes = null
     ): BankSettlementBatch {
         return DB::transaction(function () use ($batch, $bankReferenceNumber, $receiptFile, $notes) {
-            $receiptPath = $batch->receipt_file_path;
+            $fresh = BankSettlementBatch::where('id', $batch->id)->lockForUpdate()->firstOrFail();
+
+            if (! in_array($fresh->status, [BankSettlementBatch::STATUS_PENDING, BankSettlementBatch::STATUS_PROCESSING], true)) {
+                throw new \RuntimeException("No se puede completar un lote en estado '{$fresh->status}'.");
+            }
+
+            $receiptPath = $fresh->receipt_file_path;
 
             if ($receiptFile) {
                 // Guardar en storage/app/public/settlements/{tenant_id}/
                 $receiptPath = $receiptFile->store(
-                    "settlements/{$batch->tenant_id}",
+                    "settlements/{$fresh->tenant_id}",
                     'public'
                 );
             }
 
-            $batch->update([
+            $fresh->update([
                 'status'                 => BankSettlementBatch::STATUS_COMPLETED,
                 'bank_reference_number'  => $bankReferenceNumber,
                 'receipt_file_path'      => $receiptPath,
-                'notes'                  => $notes ?? $batch->notes,
+                'notes'                  => $notes ?? $fresh->notes,
                 'completed_at'           => now(),
             ]);
 
-            return $batch->fresh();
+            return $fresh->fresh();
         });
     }
 
     /**
-     * Rechaza el lote con notas de motivo.
+     * Rechaza el lote con notas de motivo (solo si aún no fue completado/pagado).
      */
     public function rejectBatch(BankSettlementBatch $batch, string $reason): BankSettlementBatch
     {
         return DB::transaction(function () use ($batch, $reason) {
-            $batch->update([
+            $fresh = BankSettlementBatch::where('id', $batch->id)->lockForUpdate()->firstOrFail();
+
+            if (! in_array($fresh->status, [BankSettlementBatch::STATUS_PENDING, BankSettlementBatch::STATUS_PROCESSING], true)) {
+                throw new \RuntimeException("No se puede rechazar un lote en estado '{$fresh->status}'.");
+            }
+
+            $fresh->update([
                 'status' => BankSettlementBatch::STATUS_REJECTED,
                 'notes'  => $reason,
             ]);
 
             // Liberar las transacciones para que puedan ser reagrupadas
-            WalletTransaction::where('bank_settlement_batch_id', $batch->id)
+            WalletTransaction::where('bank_settlement_batch_id', $fresh->id)
                 ->update(['bank_settlement_batch_id' => null]);
 
-            return $batch->fresh();
+            return $fresh->fresh();
         });
     }
 

@@ -622,7 +622,7 @@
     <script>
         (function() {
             try {
-                if (localStorage.getItem('dropana_sidebar_collapsed') === 'true') {
+                if (localStorage.getItem('bolidrop_sidebar_collapsed') === 'true') {
                     document.documentElement.classList.add('sidebar-is-collapsed');
                 }
             } catch (e) {}
@@ -632,7 +632,7 @@
 <body class="preload-transitions min-h-screen flex flex-col antialiased selection:bg-[#4F46E5] selection:text-white bg-[#F8FAFC] {{ (Auth::check() && !request()->is('/')) ? 'has-sidebar' : 'no-sidebar' }}"
       x-data="{ 
           sidenavOpen: true, 
-          sidebarCollapsed: localStorage.getItem('dropana_sidebar_collapsed') === 'true', 
+          sidebarCollapsed: localStorage.getItem('bolidrop_sidebar_collapsed') === 'true', 
           mobileMenuOpen: false, 
           logoutModalOpen: false, 
           cmdPaletteOpen: false, 
@@ -640,7 +640,7 @@
           toggleSidebar() {
               this.sidebarCollapsed = !this.sidebarCollapsed;
               try {
-                  localStorage.setItem('dropana_sidebar_collapsed', this.sidebarCollapsed);
+                  localStorage.setItem('bolidrop_sidebar_collapsed', this.sidebarCollapsed);
                   if (this.sidebarCollapsed) {
                       document.documentElement.classList.add('sidebar-is-collapsed');
                   } else {

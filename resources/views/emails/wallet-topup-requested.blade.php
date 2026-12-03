@@ -15,7 +15,7 @@
                     <tr>
                         <td style="background: linear-gradient(135deg, #0F172A 0%, #1E293B 100%); padding: 28px 32px; text-align: left;">
                             <div style="font-size: 20px; font-weight: 800; color: #FFFFFF; letter-spacing: -0.5px;">
-                                <span style="color: #10B981;">DROPANA</span> FINTECH
+                                <span style="color: #10B981;">BOLIDROP</span> FINTECH
                             </div>
                             <div style="font-size: 12px; color: #94A3B8; margin-top: 4px;">
                                 Plataforma de Comercio Electrónico & Logística Bolivia
@@ -103,7 +103,7 @@
                     <!-- Footer -->
                     <tr>
                         <td style="background-color: #F1F5F9; border-top: 1px solid #E2E8F0; padding: 20px 32px; text-align: center; font-size: 11px; color: #64748B;">
-                            <div>Dropana FinTech Logística Bolivia S.R.L. • Sistema de Liquidación Inmediata</div>
+                            <div>Bolidrop FinTech Logística Bolivia S.R.L. • Sistema de Liquidación Inmediata</div>
                             <div style="margin-top: 4px;">Este correo fue generado automáticamente para el Administrador: <strong style="color: #334155;">{{ $adminEmail }}</strong></div>
                         </td>
                     </tr>

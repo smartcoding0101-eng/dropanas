@@ -730,7 +730,7 @@
                 <div class="text-[11px] text-red-700 leading-relaxed font-medium break-words bg-white/80 p-3 rounded-xl border border-red-100 shadow-2xs" x-text="errorMsg"></div>
                 <div x-show="errorMsg && errorMsg.includes('Saldo insuficiente')" class="pt-0.5">
                     <a href="{{ url('/panel/dropshipper') }}" target="_blank" class="w-full text-center inline-flex items-center justify-center gap-1.5 px-3 py-2 bg-red-600 hover:bg-red-700 text-white font-bold text-xs rounded-xl transition shadow-xs">
-                        <i class="fa-solid fa-wallet"></i> Recargar Billetera Dropana
+                        <i class="fa-solid fa-wallet"></i> Recargar Billetera Bolidrop
                     </a>
                 </div>
             </div>

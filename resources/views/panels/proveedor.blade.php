@@ -224,7 +224,7 @@
                             <span>Mi Billetera Virtual (Bolivia COD)</span>
                             <span class="text-[10px] px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 font-bold uppercase tracking-wider">BOB (Bolivianos)</span>
                         </h3>
-                        <p class="text-xs text-slate-500">Ingresos por ventas de productos mayoristas, deducción de comisiones Dropana y retiros a tu banco</p>
+                        <p class="text-xs text-slate-500">Ingresos por ventas de productos mayoristas, deducción de comisiones Bolidrop y retiros a tu banco</p>
                     </div>
                 </div>
                 <div class="flex flex-wrap items-center gap-2">
@@ -278,11 +278,11 @@
                     </div>
                 </div>
 
-                <!-- Banner Informativo de Comisión Dropana -->
+                <!-- Banner Informativo de Comisión Bolidrop -->
                 <div class="p-3.5 rounded-xl bg-indigo-50/70 border border-indigo-100 flex items-start gap-3 text-xs text-indigo-900">
                     <i class="fa-solid fa-circle-info text-indigo-600 text-sm mt-0.5 shrink-0"></i>
                     <div>
-                        <span class="font-bold">Regla de Liquidación Dropana:</span> Por cada pedido contra entrega entregado efectivamente, Dropana liquida el 100% del costo mayorista de tu producto y deduce automáticamente la comisión de intermediación de <strong class="text-indigo-950 font-bold">Bs. {{ number_format($financialSettings->platform_fee_provider_bob ?? 5.00, 2) }}</strong>. No pagas comisiones por órdenes canceladas ni devueltas.
+                        <span class="font-bold">Regla de Liquidación Bolidrop:</span> Por cada pedido contra entrega entregado efectivamente, Bolidrop liquida el 100% del costo mayorista de tu producto y deduce automáticamente la comisión de intermediación de <strong class="text-indigo-950 font-bold">Bs. {{ number_format($financialSettings->provider_commission_bob ?? 5.00, 2) }}</strong>. No pagas comisiones por órdenes canceladas ni devueltas.
                     </div>
                 </div>
 
@@ -525,7 +525,7 @@
                             <i class="fa-solid fa-wallet"></i>
                         </div>
                         <div>
-                            <h3 class="font-bold text-slate-900 font-heading text-base leading-tight">Recargar Billetera Mayorista Dropana</h3>
+                            <h3 class="font-bold text-slate-900 font-heading text-base leading-tight">Recargar Billetera Mayorista Bolidrop</h3>
                             <p class="text-xs text-slate-500">Saldo disponible actual: <strong class="text-emerald-600 font-mono font-bold">Bs {{ number_format((float)($wallet?->balance_available ?? 0), 2) }}</strong></p>
                         </div>
                     </div>
@@ -552,7 +552,7 @@
 
                             <!-- Tarjeta del Código QR Centrado -->
                             <div class="bg-white p-3 rounded-2xl border border-slate-200 shadow-xs text-center space-y-1.5 mt-3">
-                                <img src="{{ $financialSettings?->getEffectiveQrImageUrl() }}" alt="QR Oficial Dropana"
+                                <img src="{{ $financialSettings?->getEffectiveQrImageUrl() }}" alt="QR Oficial Bolidrop"
                                     class="w-32 h-32 sm:w-36 sm:h-36 mx-auto rounded-xl border border-slate-100 p-1 bg-white object-contain shadow-xs">
                                 <div class="text-[11px] font-bold text-slate-800">Escanea desde tu app bancaria</div>
                                 <div class="text-[10px] text-slate-500">Banco Unión, BCP, BNB, Bisa, Ganadero o GanaMóvil</div>
@@ -570,12 +570,12 @@
                                 </div>
                                 <div class="flex justify-between items-center py-0.5 border-b border-slate-200/50">
                                     <span class="text-slate-500">Titular:</span>
-                                    <strong class="text-slate-900 text-right">{{ $financialSettings->bank_account_name ?? 'Dropana Bolivia S.R.L.' }}</strong>
+                                    <strong class="text-slate-900 text-right">{{ $financialSettings->bank_account_name ?? 'Bolidrop Bolivia S.R.L.' }}</strong>
                                 </div>
                                 <div class="flex justify-between items-center pt-1">
                                     <span class="text-slate-500">Correo Admin:</span>
                                     <span class="font-mono font-bold text-indigo-700 bg-indigo-50 px-2 py-0.5 rounded-md border border-indigo-100 text-[10px]">
-                                        {{ $financialSettings?->getEffectiveAdminEmail() ?? 'admin@dropana.bo' }}
+                                        {{ $financialSettings?->getEffectiveAdminEmail() ?? 'admin@bolidrop.bo' }}
                                     </span>
                                 </div>
                             </div>
@@ -3182,11 +3182,11 @@
         </div>
 
         <!-- ===================================================================
-             MÓDULO MIS PEDIDOS — Estilo Dropanas (KPIs, Filtros, Tabla)
+             MÓDULO MIS PEDIDOS — Bolidrop (KPIs, Filtros, Tabla)
         =================================================================== -->
         <div id="ventas" x-data="pedidosModule()" class="space-y-4 scroll-mt-24">
 
-            <!-- KPI Cards estilo Dropanas -->
+            <!-- KPI Cards Bolidrop -->
             <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
                 <div class="bg-white rounded-2xl border border-slate-200 p-4 flex items-center gap-3 shadow-sm">
                     <div class="w-10 h-10 rounded-xl bg-indigo-50 border border-indigo-100 flex items-center justify-center shrink-0">
@@ -5710,7 +5710,7 @@ function proveedorDashboard() {
 }
 
 // =============================================================================
-// MÓDULO ALPINE.JS — MIS PEDIDOS (Estilo Dropanas)
+// MÓDULO ALPINE.JS — MIS PEDIDOS (Bolidrop)
 // =============================================================================
 function pedidosModule() {
     // Datos preparados en PHP y emitidos de forma segura via Js::from()

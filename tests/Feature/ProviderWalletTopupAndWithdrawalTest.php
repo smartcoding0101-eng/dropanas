@@ -260,7 +260,7 @@ class ProviderWalletTopupAndWithdrawalTest extends TestCase
         $response = $this->actingAs($this->admin)->get('/panel/admin');
 
         $response->assertStatus(200);
-        $response->assertSee('Dropana FinTech Central Clearing House');
+        $response->assertSee('Bolidrop FinTech Central Clearing House');
         $response->assertSee('REC-PANEL-01');
         $response->assertSee('RET-PANEL-01');
         $response->assertSee('Retiros Pendientes');
@@ -344,7 +344,7 @@ class ProviderWalletTopupAndWithdrawalTest extends TestCase
         $response->assertStatus(200);
         $response->assertSee('Recargar Saldo (QR / Banco)');
         $response->assertSee('Solicitar Retiro a Cuenta Bancaria');
-        $response->assertSee('Recargar Billetera Mayorista Dropana');
+        $response->assertSee('Recargar Billetera Mayorista Bolidrop');
         $response->assertSee('Estado de Mis Solicitudes de Fondos');
     }
 }

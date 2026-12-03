@@ -10,7 +10,7 @@
         title="Transportadoras & Coberturas COD Bolivia"
         subtitle="Administración de empresas de courier, configuración de tarifas de flete por departamento y activación de servicio contra entrega para dropshippers."
         icon="fa-solid fa-truck-fast"
-        badge="Dropana Logística • Ecosistema Nacional">
+        badge="Bolidrop Logística • Ecosistema Nacional">
         <x-slot:actions>
             <div class="flex items-center gap-2 flex-wrap">
                 <button type="button" @click="openCreateModal()"

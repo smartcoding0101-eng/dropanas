@@ -223,7 +223,7 @@
         </div>
     </div>
 
-    <!-- Historial de Rendiciones de Caja COD (Liquidaciones Enviadas a Dropana) -->
+    <!-- Historial de Rendiciones de Caja COD (Liquidaciones Enviadas a Bolidrop) -->
     <div class="bg-white rounded-2xl overflow-hidden shadow-sm border border-slate-200/80">
         <div class="p-5 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-white">
             <div class="flex items-center gap-2.5">
@@ -231,7 +231,7 @@
                     <i class="fa-solid fa-receipt"></i>
                 </span>
                 <div>
-                    <h3 class="text-base font-bold text-[#212832]">Historial de Rendiciones de Caja COD a Dropana</h3>
+                    <h3 class="text-base font-bold text-[#212832]">Historial de Rendiciones de Caja COD a Bolidrop</h3>
                     <p class="text-xs text-slate-500">Liquidación de recaudos en efectivo/QR depositados a las cuentas centrales de la plataforma.</p>
                 </div>
             </div>
@@ -287,7 +287,7 @@
                                     </span>
                                 @else
                                     <span class="px-2.5 py-1 rounded-full text-[10px] font-bold bg-amber-100 text-amber-800 border border-amber-200 animate-pulse">
-                                        <i class="fa-solid fa-clock"></i> Pendiente Aprobación Dropana
+                                        <i class="fa-solid fa-clock"></i> Pendiente Aprobación Bolidrop
                                     </span>
                                 @endif
                             </td>
@@ -376,7 +376,7 @@
         </div>
     </div>
 
-    <!-- Modal de Rendición de Caja de Recaudos COD a Dropana -->
+    <!-- Modal de Rendición de Caja de Recaudos COD a Bolidrop -->
     <div x-show="modalRendicion.show" x-cloak class="fixed inset-0 z-50 overflow-y-auto bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4">
         <div class="bg-white w-full max-w-2xl rounded-2xl p-6 shadow-2xl border border-slate-200" @click.away="modalRendicion.show = false">
             <div class="flex items-center justify-between pb-3 border-b border-slate-100">
@@ -385,7 +385,7 @@
                         <i class="fa-solid fa-receipt"></i>
                     </span>
                     <div>
-                        <h3 class="font-bold text-[#212832] text-base">Rendir Caja de Recaudos COD a Dropana</h3>
+                        <h3 class="font-bold text-[#212832] text-base">Rendir Caja de Recaudos COD a Bolidrop</h3>
                         <p class="text-xs text-slate-500">Liquidación de efectivo/QR cobrado en destino tras entregas exitosas</p>
                     </div>
                 </div>
@@ -400,7 +400,7 @@
                         <i class="fa-solid fa-circle-check"></i>
                     </div>
                     <div class="font-bold text-slate-800 text-sm">¡Al día! No tienes pedidos pendientes de rendir</div>
-                    <p class="text-xs text-slate-500 max-w-sm mx-auto">Todos los pedidos entregados ya han sido declarados o conciliados con la administración central de Dropana.</p>
+                    <p class="text-xs text-slate-500 max-w-sm mx-auto">Todos los pedidos entregados ya han sido declarados o conciliados con la administración central de Bolidrop.</p>
                     <button type="button" @click="modalRendicion.show = false" class="mt-2 px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs rounded-xl">Cerrar</button>
                 </div>
             @else
@@ -435,20 +435,20 @@
                             <div class="text-lg font-black text-indigo-700 font-mono">
                                 Bs. {{ number_format(max(0, $deliveredOrdersToSettle->sum('total_amount_bob') - $deliveredOrdersToSettle->sum('shipping_fee_bob')), 2) }}
                             </div>
-                            <div class="text-[10px] text-indigo-600 font-bold">Transferencia a Dropana</div>
+                            <div class="text-[10px] text-indigo-600 font-bold">Transferencia a Bolidrop</div>
                         </div>
                     </div>
 
-                    <!-- Datos Bancarios Oficiales de Dropana -->
+                    <!-- Datos Bancarios Oficiales de Bolidrop -->
                     <div class="p-3 bg-indigo-50/70 border border-indigo-200/80 rounded-xl text-xs space-y-1">
                         <div class="font-bold text-indigo-950 flex items-center gap-1.5">
                             <i class="fa-solid fa-building-columns text-indigo-600"></i>
-                            <span>Depositar a la cuenta oficial de Dropana Bolivia:</span>
+                            <span>Depositar a la cuenta oficial de Bolidrop Bolivia:</span>
                         </div>
                         <div class="text-indigo-900 text-[11px] grid grid-cols-1 sm:grid-cols-2 gap-2 mt-1">
                             <div><strong>Banco:</strong> {{ $financialSettings->bank_name ?? 'Banco Unión S.A.' }}</div>
                             <div><strong>Nro Cuenta:</strong> <span class="font-mono font-bold">{{ $financialSettings->bank_account_number ?? '100000-4829104-BOB' }}</span></div>
-                            <div class="sm:col-span-2"><strong>Titular:</strong> {{ $financialSettings->bank_account_holder ?? 'Dropana FinTech Logística Bolivia S.R.L.' }}</div>
+                            <div class="sm:col-span-2"><strong>Titular:</strong> {{ $financialSettings->bank_account_name ?? 'Bolidrop FinTech Logística Bolivia S.R.L.' }}</div>
                         </div>
                     </div>
 
@@ -487,7 +487,7 @@
                         <button type="submit"
                             class="px-5 py-2.5 rounded-xl bg-gradient-to-r from-indigo-600 to-indigo-700 hover:from-indigo-500 hover:to-indigo-600 text-white font-bold text-xs shadow-md flex items-center gap-2 cursor-pointer transition">
                             <i class="fa-solid fa-paper-plane text-xs"></i>
-                            <span>Enviar Rendición de Recaudo a Dropana</span>
+                            <span>Enviar Rendición de Recaudo a Bolidrop</span>
                         </button>
                     </div>
                 </form>
