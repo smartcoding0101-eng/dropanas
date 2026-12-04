@@ -544,9 +544,20 @@ class PanelController extends Controller
             abort(403, 'Solo el Administrador de Bolidrop puede ejecutar la purga de registros.');
         }
 
-        \Illuminate\Support\Facades\Artisan::call('system:purge-test-data', ['--force' => true]);
+        $sessionId = $request->hasSession() ? $request->session()->getId() : '';
 
-        return redirect()->route('panel.admin')->with('status', '¡Registros vaciados exitosamente! Se conservaron únicamente los 4 usuarios oficiales de Bolidrop y las billeteras están en Bs. 0.00.');
+        $exitCode = \Illuminate\Support\Facades\Artisan::call('system:purge-test-data', array_filter([
+            '--force'        => true,
+            '--keep-session' => $sessionId !== '' ? $sessionId : null,
+        ], fn ($v) => $v !== null));
+
+        if ($exitCode !== 0) {
+            return redirect()->route('panel.admin')->withErrors([
+                'error' => 'Ocurrió un error al vaciar los registros. Revisa los logs del sistema.',
+            ]);
+        }
+
+        return redirect()->route('panel.admin')->with('status', '¡Vaciado total completado! Se eliminaron todos los registros, catálogos y archivos adjuntos; se conservaron los 4 usuarios oficiales con sus contraseñas intactas y billeteras en Bs. 0.00.');
     }
 
     /**

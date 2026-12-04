@@ -2,35 +2,18 @@
 
 namespace App\Console\Commands;
 
-use App\Models\Carrier;
-use App\Models\CarrierCoverage;
-use App\Models\Category;
-use App\Models\CommissionRule;
-use App\Models\Customer;
-use App\Models\FinancialSetting;
-use App\Models\InventoryAlert;
-use App\Models\InventoryKardex;
-use App\Models\Lead;
 use App\Models\Order;
-use App\Models\OrderItem;
 use App\Models\Product;
-use App\Models\PurchaseOrder;
-use App\Models\PurchaseOrderItem;
-use App\Models\ShippingManifest;
-use App\Models\StockTransfer;
-use App\Models\StoreIntegration;
-use App\Models\StoreWebhookLog;
 use App\Models\Tenant;
 use App\Models\User;
 use App\Models\Wallet;
-use App\Models\WalletTransaction;
 use App\Models\Warehouse;
-use App\Models\WarehouseInventory;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Facades\Storage;
 
 class PurgeTestDataCommand extends Command
 {
@@ -39,14 +22,17 @@ class PurgeTestDataCommand extends Command
      *
      * @var string
      */
-    protected $signature = 'system:purge-test-data {--force : Ejecutar limpieza sin confirmación interactiva}';
+    protected $signature = 'system:purge-test-data
+        {--force : Ejecutar limpieza sin confirmación interactiva}
+        {--reset-passwords : Restablecer las contraseñas de los 4 usuarios a password123}
+        {--keep-session= : ID de sesión web actual a preservar al purgar desde el panel admin}';
 
     /**
      * The console command description.
      *
      * @var string
      */
-    protected $description = 'Vacía ABSOLUTAMENTE TODOS los productos, almacenes, inventarios, pedidos, rendiciones, kardex y movimientos, conservando ÚNICAMENTE los 4 usuarios de Bolidrop con billeteras en Bs. 0.00.';
+    protected $description = 'Vacía el 100% de registros transaccionales, catálogos y archivos adjuntos, conservando ÚNICAMENTE los 4 usuarios oficiales de Bolidrop con sus contraseñas intactas y billeteras en Bs. 0.00.';
 
     /**
      * Execute the console command.
@@ -54,10 +40,10 @@ class PurgeTestDataCommand extends Command
     public function handle(): int
     {
         $this->info('========================================================================');
-        $this->info('VACIADO TOTAL: PRODUCTOS, ALMACENES, PEDIDOS Y REGISTROS - BOLIDROP');
+        $this->info('VACIADO TOTAL 100% DEL SISTEMA - BOLIDROP (SOLO 4 USUARIOS CONSERVADOS)');
         $this->info('========================================================================');
 
-        if (!$this->option('force') && !$this->confirm('¿Confirmas vaciar TODOS los productos, almacenes y registros, dejando SOLO los 4 usuarios de Bolidrop?', false)) {
+        if (!$this->option('force') && !$this->confirm('¿Confirmas vaciar TODOS los registros, catálogos, billeteras y archivos, conservando ÚNICAMENTE los 4 usuarios oficiales de Bolidrop?', false)) {
             $this->warn('Operación cancelada por el usuario.');
             return self::SUCCESS;
         }
@@ -66,7 +52,7 @@ class PurgeTestDataCommand extends Command
             // Compatibilidad total (MySQL, MariaDB, SQLite, PostgreSQL)
             Schema::disableForeignKeyConstraints();
 
-            // 1. Lista exhaustiva de tablas a vaciar por completo
+            // 1. Lista exhaustiva de tablas a vaciar al 100% (Opción C)
             $tablesToPurge = [
                 'order_items',
                 'orders',
@@ -89,6 +75,8 @@ class PurgeTestDataCommand extends Command
                 'wallet_topups',
                 'wallet_withdrawals',
                 'bank_settlement_batches',
+                'financial_settings',
+                'exchange_rates',
                 'shipping_manifests',
                 'delivery_notes',
                 'failed_deliveries',
@@ -99,7 +87,10 @@ class PurgeTestDataCommand extends Command
                 'customers',
                 'leads',
                 'personal_access_tokens',
-                'sessions',
+                'password_reset_tokens',
+                'jobs',
+                'job_batches',
+                'failed_jobs',
             ];
 
             foreach ($tablesToPurge as $table) {
@@ -108,6 +99,18 @@ class PurgeTestDataCommand extends Command
                     DB::table($table)->delete();
                     $this->line(" • Tabla '{$table}': vaciada ({$count} registros eliminados).");
                 }
+            }
+
+            // Limpiar sesiones (preservando la del admin si fue ejecutado desde la web)
+            $keepSessionId = $this->option('keep-session');
+            if (Schema::hasTable('sessions')) {
+                $sessQuery = DB::table('sessions');
+                if (!empty($keepSessionId)) {
+                    $sessQuery->where('id', '!=', $keepSessionId);
+                }
+                $sessCount = $sessQuery->count();
+                $sessQuery->delete();
+                $this->line(" • Tabla 'sessions': limpiada ({$sessCount} sesiones cerradas).");
             }
 
             // 2. Asegurar Tenant Principal para los 4 usuarios
@@ -133,7 +136,7 @@ class PurgeTestDataCommand extends Command
                 'carrier@bolidrop.bo',
             ];
 
-            // Eliminar cualquier otro usuario ajeno
+            // Eliminar cualquier otro usuario ajeno y sus billeteras
             $deletedUsers = 0;
             $usersToDelete = User::whereNotIn('email', $allowedEmails)->get();
             foreach ($usersToDelete as $delUser) {
@@ -147,75 +150,88 @@ class PurgeTestDataCommand extends Command
                 $this->line(" • Usuarios ajenos eliminados: {$deletedUsers}.");
             }
 
-            // Asegurar los 4 usuarios con credenciales oficiales
-            $admin = User::updateOrCreate(
-                ['email' => 'admin@bolidrop.bo'],
-                [
-                    'tenant_id'   => $tenant->id,
-                    'name'        => 'Administrador Bolidrop Bolivia',
-                    'password'    => Hash::make('password123'),
-                    'role'        => 'tenant_admin',
-                    'phone'       => '+591 70011111',
-                    'document_id' => '5432101 SC',
-                    'city'        => 'Santa Cruz de la Sierra',
-                    'department'  => 'Santa Cruz',
-                    'is_active'   => true,
-                ]
-            );
-
-            $provider = User::updateOrCreate(
-                ['email' => 'proveedor@bolidrop.bo'],
-                [
-                    'tenant_id'             => $tenant->id,
+            // Preservar contraseñas y datos reales de los 4 usuarios si ya existen (solo crear si faltara alguno)
+            $defaultProfiles = [
+                'admin@bolidrop.bo' => [
+                    'name'                  => 'Administrador Bolidrop Bolivia',
+                    'role'                  => 'tenant_admin',
+                    'phone'                 => '+591 70011111',
+                    'document_id'           => '5432101 SC',
+                    'company_or_store_name' => 'Bolidrop Bolivia S.R.L.',
+                    'city'                  => 'Santa Cruz de la Sierra',
+                    'department'            => 'Santa Cruz',
+                ],
+                'proveedor@bolidrop.bo' => [
                     'name'                  => 'Importadora Oriental Mayorista',
-                    'password'              => Hash::make('password123'),
                     'role'                  => 'provider',
                     'phone'                 => '+591 70022222',
                     'document_id'           => '1029384019',
                     'company_or_store_name' => 'Megabodega Bolivia S.A.',
                     'city'                  => 'Santa Cruz de la Sierra',
                     'department'            => 'Santa Cruz',
-                    'is_active'             => true,
-                ]
-            );
-
-            $dropshipper = User::updateOrCreate(
-                ['email' => 'dropshipper@bolidrop.bo'],
-                [
-                    'tenant_id'             => $tenant->id,
+                ],
+                'dropshipper@bolidrop.bo' => [
                     'name'                  => 'Vendedor E-commerce Emprendedor',
-                    'password'              => Hash::make('password123'),
                     'role'                  => 'dropshipper',
                     'phone'                 => '+591 70033333',
                     'document_id'           => '7891234 LP',
                     'company_or_store_name' => 'Tienda Digital Flash',
                     'city'                  => 'La Paz',
                     'department'            => 'La Paz',
-                    'is_active'             => true,
-                ]
-            );
-
-            $carrier = User::updateOrCreate(
-                ['email' => 'carrier@bolidrop.bo'],
-                [
-                    'tenant_id'             => $tenant->id,
+                ],
+                'carrier@bolidrop.bo' => [
                     'name'                  => 'Repartidor DEX Express Carlos',
-                    'password'              => Hash::make('password123'),
                     'role'                  => 'carrier',
                     'phone'                 => '+591 70044444',
                     'document_id'           => '6543210 SC',
                     'company_or_store_name' => 'DEX Courier SCZ Móvil #14',
                     'city'                  => 'Santa Cruz de la Sierra',
                     'department'            => 'Santa Cruz',
-                    'is_active'             => true,
-                ]
-            );
+                ],
+            ];
 
-            // 4. Resetear las 4 billeteras a Bs. 0.00 exactos (Zero Drift)
-            foreach ([$admin, $provider, $dropshipper, $carrier] as $u) {
+            $preservedUsers = [];
+            foreach ($defaultProfiles as $email => $attrs) {
+                $user = User::firstOrCreate(
+                    ['email' => $email],
+                    array_merge($attrs, [
+                        'tenant_id' => $tenant->id,
+                        'password'  => Hash::make('password123'),
+                        'is_active' => true,
+                    ])
+                );
+
+                // Asegurar tenant_id y estado activo sin alterar contraseñas ni datos personalizados
+                $needsSave = false;
+                if ($user->tenant_id !== $tenant->id) {
+                    $user->tenant_id = $tenant->id;
+                    $needsSave = true;
+                }
+                if (!$user->is_active) {
+                    $user->is_active = true;
+                    $needsSave = true;
+                }
+                if ($this->option('reset-passwords')) {
+                    $user->password = Hash::make('password123');
+                    $needsSave = true;
+                }
+                if ($needsSave) {
+                    $user->save();
+                }
+
+                $preservedUsers[] = $user;
+            }
+
+            // 4. Eliminar billeteras huérfanas y resetear las 4 billeteras oficiales a Bs. 0.00 exactos (Zero Drift)
+            $preservedUserIds = collect($preservedUsers)->pluck('id')->all();
+            if (Schema::hasTable('wallets')) {
+                Wallet::whereNotIn('user_id', $preservedUserIds)->delete();
+            }
+
+            foreach ($preservedUsers as $u) {
                 $w = Wallet::firstOrCreate(
-                    ['tenant_id' => $tenant->id, 'user_id' => $u->id],
-                    ['currency' => 'BOB', 'balance_available' => 0.00, 'balance_pending' => 0.00, 'balance_withdrawn' => 0.00]
+                    ['tenant_id' => $tenant->id, 'user_id' => $u->id, 'currency' => 'BOB'],
+                    ['balance_available' => 0.00, 'balance_pending' => 0.00, 'balance_withdrawn' => 0.00]
                 );
                 $w->update([
                     'balance_available' => 0.00,
@@ -223,20 +239,48 @@ class PurgeTestDataCommand extends Command
                     'balance_withdrawn' => 0.00,
                 ]);
             }
-            $this->line(' • Las 4 billeteras reseteadas a Bs. 0.00.');
+            $this->line(' • Las 4 billeteras reseteadas a Bs. 0.00 (Zero Drift).');
 
             Schema::enableForeignKeyConstraints();
 
-            // 5. Limpiar toda la caché
-            Artisan::call('optimize:clear');
+            // 5. Limpiar archivos subidos huérfanos en storage/app/public/
+            $publicDisk = Storage::disk('public');
+            $storageFolders = ['products', 'topups', 'withdrawals', 'carrier_settlements', 'settlements', 'settings', 'imports', 'exports'];
+            $deletedFiles = 0;
+            foreach ($storageFolders as $folder) {
+                if ($publicDisk->exists($folder)) {
+                    $files = $publicDisk->allFiles($folder);
+                    foreach ($files as $file) {
+                        if (basename($file) === '.gitignore') {
+                            continue;
+                        }
+                        if ($publicDisk->delete($file)) {
+                            $deletedFiles++;
+                        }
+                    }
+                    // Eliminar subdirectorios vacíos dejando limpia la raíz del disco público
+                    foreach (array_reverse($publicDisk->allDirectories($folder)) as $subDir) {
+                        if (empty($publicDisk->allFiles($subDir))) {
+                            $publicDisk->deleteDirectory($subDir);
+                        }
+                    }
+                    if (empty($publicDisk->allFiles($folder))) {
+                        $publicDisk->deleteDirectory($folder);
+                    }
+                }
+            }
+            $this->line(" • Archivos multimedia y comprobantes eliminados del disco: {$deletedFiles}.");
+
+            // 6. Limpiar toda la caché
+            $this->call('optimize:clear');
             $this->line(' • Caché purgada por completo.');
 
             $this->info('========================================================================');
-            $this->info('VACIADO TOTAL FINALIZADO CON ÉXITO:');
+            $this->info('VACIADO TOTAL 100% FINALIZADO CON ÉXITO:');
             $this->line(' • Productos restantes: ' . (Schema::hasTable('products') ? Product::count() : 0));
             $this->line(' • Almacenes restantes: ' . (Schema::hasTable('warehouses') ? Warehouse::count() : 0));
             $this->line(' • Pedidos restantes: ' . (Schema::hasTable('orders') ? Order::count() : 0));
-            $this->line(' • Usuarios en el sistema: EXACTAMENTE ' . User::count() . ' (Solo los 4 de Bolidrop)');
+            $this->line(' • Usuarios en el sistema: EXACTAMENTE ' . User::count() . ' (Solo los 4 de Bolidrop, contraseñas intactas)');
             $this->line(' • Saldo de billeteras: Bs. 0.00');
             $this->info('========================================================================');
 
@@ -244,7 +288,7 @@ class PurgeTestDataCommand extends Command
 
         } catch (\Throwable $e) {
             Schema::enableForeignKeyConstraints();
-            $this->error('Error durante la purga: ' . $e->getMessage());
+            $this->error('Error durante la purga: ' . $e->getMessage() . ' @ ' . basename($e->getFile()) . ':' . $e->getLine());
             return self::FAILURE;
         }
     }
