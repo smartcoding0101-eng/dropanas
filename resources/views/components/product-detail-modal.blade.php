@@ -31,6 +31,13 @@
         }
         this.open = true;
         document.body.style.overflow = 'hidden';
+        window.bolidropTrackMeta?.('ViewContent', {
+            content_ids: [String(p.id)],
+            content_name: p.name || '',
+            content_type: 'product',
+            value: Number(p.suggested_price_bob || 0),
+            currency: 'BOB'
+        });
     },
 
     selectedWhObj() {

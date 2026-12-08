@@ -793,6 +793,11 @@ function checkoutDemo() {
                     if (found) {
                         this.selectProduct(found, false);
                     }
+                    window.bolidropTrackMeta?.('InitiateCheckout', {
+                        content_ids: found ? [String(found.id)] : [],
+                        content_type: 'product',
+                        currency: 'BOB'
+                    });
                 }
                 if (!this.form.customer_name) {
                     this.fillDemoData();
@@ -975,6 +980,13 @@ function checkoutDemo() {
                 const data = await res.json();
                 if (res.ok && data.status === 'success') {
                     this.result = data.data;
+                    window.bolidropTrackMeta?.('Purchase', {
+                        content_ids: [String(this.form.product_id)],
+                        content_type: 'product',
+                        num_items: parseInt(this.form.quantity, 10) || 1,
+                        value: Number(data.data?.order?.total_amount_bob || this.totalAmount || 0),
+                        currency: 'BOB'
+                    });
                     this.$nextTick(() => {
                         const resElem = document.getElementById('pedido-resultado-card');
                         if (resElem) {

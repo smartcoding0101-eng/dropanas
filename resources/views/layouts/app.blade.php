@@ -628,6 +628,7 @@
             } catch (e) {}
         })();
     </script>
+    @include('partials.meta-pixel')
 </head>
 <body class="preload-transitions min-h-screen flex flex-col antialiased selection:bg-[#4F46E5] selection:text-white bg-[#F8FAFC] {{ (Auth::check() && !request()->is('/')) ? 'has-sidebar' : 'no-sidebar' }}"
       x-data="{ 

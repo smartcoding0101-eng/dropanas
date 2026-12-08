@@ -25,7 +25,7 @@
             </div>
         @endif
 
-        <form method="POST" action="{{ route('register') }}" class="space-y-4" x-data="{ role: '{{ old('role', 'dropshipper') }}' }">
+        <form method="POST" action="{{ route('register') }}" class="space-y-4" x-data="{ role: '{{ old('role', 'dropshipper') }}' }" @submit="window.bolidropTrackMeta?.('CompleteRegistration', { content_name: role, status: 'submitted' })">
             @csrf
 
             <!-- Selector de Perfil -->

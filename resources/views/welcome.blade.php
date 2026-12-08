@@ -832,6 +832,10 @@ function landingLeadMagnet() {
                 const data = await response.json();
 
                 if (response.ok && data.status === 'success') {
+                    window.bolidropTrackMeta?.('Lead', {
+                        content_name: this.form.interest_role || 'dropshipper',
+                        content_category: this.form.department || 'Bolivia'
+                    });
                     this.showToast(data.message, 'success');
                     this.form.full_name = '';
                     this.form.phone = '+591 ';

@@ -47,4 +47,13 @@ return [
         'base_url'   => env('BINANCE_PAY_BASE_URL', 'https://bapi.binance.com'),
     ],
 
+    /*
+    |--------------------------------------------------------------------------
+    | Meta Pixel (Facebook / Instagram Ads Telemetry)
+    |--------------------------------------------------------------------------
+    */
+    'meta' => [
+        'pixel_id' => env('META_PIXEL_ID', '1125103290243049'),
+    ],
+
 ];
