@@ -613,15 +613,15 @@
 
         <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
             @foreach([
-                ['code'=>'SC','name'=>'Santa Cruz','sub'=>'Santa Cruz de la Sierra · Plan 3000','urban'=>'Bs 8.00','extra_label'=>'Interprovincial:','extra'=>'Bs 15.00','hub'=>true],
-                ['code'=>'LP','name'=>'La Paz','sub'=>'La Paz · El Alto','urban'=>'Bs 12.00','extra_label'=>'El Alto:','extra'=>'Bs 15.00','hub'=>false],
-                ['code'=>'CB','name'=>'Cochabamba','sub'=>'Quillacollo · Sacaba · Tiquipaya','urban'=>'Bs 10.00','extra_label'=>'Interprovincial:','extra'=>'Bs 18.00','hub'=>false],
-                ['code'=>'OR','name'=>'Oruro','sub'=>'Ciudad de Oruro','urban'=>'Bs 18.00','extra_label'=>'Tiempo estimado:','extra'=>'48–72 hrs','hub'=>false],
-                ['code'=>'PT','name'=>'Potosí','sub'=>'Ciudad de Potosí · Llallagua','urban'=>'Bs 20.00','extra_label'=>'Tiempo estimado:','extra'=>'48–72 hrs','hub'=>false],
-                ['code'=>'CH','name'=>'Chuquisaca','sub'=>'Sucre','urban'=>'Bs 20.00','extra_label'=>'Tiempo estimado:','extra'=>'48–72 hrs','hub'=>false],
-                ['code'=>'TJ','name'=>'Tarija','sub'=>'Ciudad de Tarija · Yacuiba','urban'=>'Bs 22.00','extra_label'=>'Tiempo estimado:','extra'=>'48–72 hrs','hub'=>false],
-                ['code'=>'BE','name'=>'Beni','sub'=>'Trinidad · Riberalta','urban'=>'Bs 25.00','extra_label'=>'Tiempo estimado:','extra'=>'48–96 hrs','hub'=>false],
-                ['code'=>'PA','name'=>'Pando','sub'=>'Cobija','urban'=>'Bs 28.00','extra_label'=>'Tiempo estimado:','extra'=>'72–96 hrs','hub'=>false],
+                ['code'=>'SC','name'=>'Santa Cruz','sub'=>'Santa Cruz de la Sierra · Plan 3000','urban'=>'Bs 35.00','extra_label'=>'Interprovincial:','extra'=>'Bs 35.00','hub'=>true],
+                ['code'=>'LP','name'=>'La Paz','sub'=>'La Paz · El Alto','urban'=>'Bs 35.00','extra_label'=>'El Alto:','extra'=>'Bs 35.00','hub'=>false],
+                ['code'=>'CB','name'=>'Cochabamba','sub'=>'Quillacollo · Sacaba · Tiquipaya','urban'=>'Bs 35.00','extra_label'=>'Interprovincial:','extra'=>'Bs 35.00','hub'=>false],
+                ['code'=>'OR','name'=>'Oruro','sub'=>'Ciudad de Oruro','urban'=>'Bs 35.00','extra_label'=>'Tiempo estimado:','extra'=>'48–72 hrs','hub'=>false],
+                ['code'=>'PT','name'=>'Potosí','sub'=>'Ciudad de Potosí · Llallagua','urban'=>'Bs 35.00','extra_label'=>'Tiempo estimado:','extra'=>'48–72 hrs','hub'=>false],
+                ['code'=>'CH','name'=>'Chuquisaca','sub'=>'Sucre','urban'=>'Bs 35.00','extra_label'=>'Tiempo estimado:','extra'=>'48–72 hrs','hub'=>false],
+                ['code'=>'TJ','name'=>'Tarija','sub'=>'Ciudad de Tarija · Yacuiba','urban'=>'Bs 35.00','extra_label'=>'Tiempo estimado:','extra'=>'48–72 hrs','hub'=>false],
+                ['code'=>'BE','name'=>'Beni','sub'=>'Trinidad · Riberalta','urban'=>'Bs 35.00','extra_label'=>'Tiempo estimado:','extra'=>'48–96 hrs','hub'=>false],
+                ['code'=>'PA','name'=>'Pando','sub'=>'Cobija','urban'=>'Bs 35.00','extra_label'=>'Tiempo estimado:','extra'=>'72–96 hrs','hub'=>false],
             ] as $dept)
             <div class="interactive-card bg-white rounded-2xl p-5 border {{ $dept['hub'] ? 'border-l-4 border-l-[#0061f2]' : 'border-slate-200' }} relative">
                 @if($dept['hub'])
@@ -772,20 +772,20 @@ function profitCalculator() {
         orders: 100,
         selectedDept: 'Santa Cruz',
         depts: [
-            { name: 'Santa Cruz',   rate: 8  },
-            { name: 'La Paz',       rate: 12 },
-            { name: 'El Alto',      rate: 15 },
-            { name: 'Cochabamba',   rate: 10 },
-            { name: 'Oruro',        rate: 18 },
-            { name: 'Potosí',       rate: 20 },
-            { name: 'Chuquisaca',   rate: 20 },
-            { name: 'Tarija',       rate: 22 },
-            { name: 'Beni',         rate: 25 },
-            { name: 'Pando',        rate: 28 },
+            { name: 'Santa Cruz',   rate: 35 },
+            { name: 'La Paz',       rate: 35 },
+            { name: 'El Alto',      rate: 35 },
+            { name: 'Cochabamba',   rate: 35 },
+            { name: 'Oruro',        rate: 35 },
+            { name: 'Potosí',       rate: 35 },
+            { name: 'Chuquisaca',   rate: 35 },
+            { name: 'Tarija',       rate: 35 },
+            { name: 'Beni',         rate: 35 },
+            { name: 'Pando',        rate: 35 },
         ],
         get shippingRate() {
             const d = this.depts.find(d => d.name === this.selectedDept);
-            return d ? d.rate : 8;
+            return d ? d.rate : 35;
         },
         get profitPerOrder() {
             return Math.max(0, this.salePrice - this.productCost - this.shippingRate);
